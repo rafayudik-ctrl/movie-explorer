@@ -46,8 +46,11 @@ function validatePosterBytes(bytes, count) {
   for (let offset = 0; offset < bytes.length; offset += CATALOG_BINARY.posterRecordBytes) {
     const record = bytes.subarray(offset, offset + CATALOG_BINARY.posterRecordBytes);
     if (record.every((byte) => byte === 0)) continue;
-    const value = String.fromCharCode(...record);
-    if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length !== CATALOG_BINARY.posterRecordBytes) {
+    // Hashes are 26 or 27 characters (older TMDB posters have 26), zero-padded.
+    let used = record.length;
+    while (used > 0 && record[used - 1] === 0) used -= 1;
+    const value = String.fromCharCode(...record.subarray(0, used));
+    if (!/^[A-Za-z0-9_-]+$/.test(value)) {
       throw new Error(`Invalid poster hash at record ${offset / CATALOG_BINARY.posterRecordBytes}.`);
     }
   }

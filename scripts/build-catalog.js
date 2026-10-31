@@ -107,7 +107,7 @@ function makePosterBytes(movies) {
   const bytes = new Uint8Array(movies.length * CATALOG_BINARY.posterRecordBytes);
   for (let index = 0; index < movies.length; index += 1) {
     const hash = movies[index].posterHash;
-    if (typeof hash === 'string' && /^[A-Za-z0-9_-]+$/.test(hash) && hash.length === CATALOG_BINARY.posterRecordBytes) {
+    if (typeof hash === 'string' && /^[A-Za-z0-9_-]+$/.test(hash) && hash.length >= 1 && hash.length <= CATALOG_BINARY.posterRecordBytes) {
       for (let char = 0; char < hash.length; char += 1) bytes[index * CATALOG_BINARY.posterRecordBytes + char] = hash.charCodeAt(char);
     }
   }
@@ -280,7 +280,10 @@ export async function runBuild({
   // their TTL) so that an exhausted budget cannot silently shrink the catalog.
   for (const candidate of queue) {
     let cached = enrichmentCache[candidate.imdbId] ?? {};
-    const tmdbFresh = isProviderCacheFresh(cached, 'tmdb', candidate.year, now.getTime());
+    // posterV 2: entries cached before 26-character poster hashes were accepted
+    // hold a null poster for such films and must be fetched again.
+    const tmdbFresh = cached.posterV === 2
+      && isProviderCacheFresh(cached, 'tmdb', candidate.year, now.getTime());
     const omdbFresh = isProviderCacheFresh(cached, 'omdb', candidate.year, now.getTime());
     const omdbBlocked = stopOmdb || providers.omdb.remainingCalls === 0;
     const tmdbBlocked = stopTmdb || providers.tmdb.remainingCalls === 0;
@@ -302,6 +305,7 @@ export async function runBuild({
             collectionId: tmdbResult.collectionId,
             releases: tmdbResult.releases ?? [],
             tmdbFetchedAt: now.toISOString(),
+            posterV: 2,
           }, now);
           enrichmentCache[candidate.imdbId] = cached;
           enrichmentUpdates += 1;

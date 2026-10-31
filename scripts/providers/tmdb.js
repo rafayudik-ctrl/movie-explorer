@@ -12,7 +12,7 @@ function recordApplicationFailure(stats, message) {
 function cleanPosterPath(posterPath) {
   if (typeof posterPath !== 'string') return null;
   const value = posterPath.replace(/^\//, '').replace(/\.jpg$/i, '');
-  return /^[A-Za-z0-9_-]+$/.test(value) && value.length === CATALOG_BINARY.posterRecordBytes ? value : null;
+  return /^[A-Za-z0-9_-]+$/.test(value) && value.length >= 1 && value.length <= CATALOG_BINARY.posterRecordBytes ? value : null;
 }
 
 function summarizeReleases(results = []) {

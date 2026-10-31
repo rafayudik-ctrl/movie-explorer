@@ -49,9 +49,11 @@ function validatePosters(bytes, count) {
         throw new Error(`Poster record at byte ${offset} contains non-printable ASCII.`);
       }
     }
-    const value = String.fromCharCode(...record);
-    if (!/^[A-Za-z0-9_-]{27}$/.test(value) || value.includes('/') || value.toLowerCase().includes('.jpg')) {
-      throw new Error(`Poster record at byte ${offset} must be a 27-byte ASCII hash without slash or ".jpg".`);
+    let used = record.length;
+    while (used > 0 && record[used - 1] === 0) used -= 1;
+    const value = String.fromCharCode(...record.subarray(0, used));
+    if (!/^[A-Za-z0-9_-]{1,27}$/.test(value) || value.includes('/') || value.toLowerCase().includes('.jpg')) {
+      throw new Error(`Poster record at byte ${offset} must be a zero-padded ASCII hash of at most 27 bytes without slash or ".jpg".`);
     }
   }
 }
