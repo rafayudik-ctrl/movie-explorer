@@ -1,0 +1,12 @@
+/* Tier classes are derived from catalog flags; no rating calculation runs in UI. */
+.movie-card.tier-1 .movie-card__surface {
+  border-color: #8999aa;
+}
+
+.movie-card.tier-2 .movie-card__surface {
+  border-color: #8065b1;
+}
+
+.movie-card.tier-3 .movie-card__surface {
+  border-color: #987c36;
+}

@@ -1,0 +1,132 @@
+name: Update movie catalog
+
+on:
+  schedule:
+    - cron: '38 5 * * 0'
+  workflow_dispatch:
+    inputs:
+      omdb_budget:
+        description: Maximum OMDb calls in this run
+        required: false
+        default: '1000'
+        type: string
+      tmdb_budget:
+        description: Maximum TMDB calls in this run
+        required: false
+        default: '20000'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-update
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    # This workflow receives provider and deploy secrets; never run its code from an arbitrary dispatch branch.
+    if: github.ref == 'refs/heads/main' && vars.DATA_PUBLICATION_AUTHORIZED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMDB_BUDGET: ${{ inputs.omdb_budget || '1000' }}
+      TMDB_BUDGET: ${{ inputs.tmdb_budget || '20000' }}
+    steps:
+      - name: Checkout application source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate lockfile when not yet committed
+        if: ${{ hashFiles('package-lock.json') == '' }}
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Restore incremental enrichment cache from data-cache branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data-cache
+          if git ls-remote --exit-code --heads origin data-cache >/dev/null 2>&1; then
+            git fetch origin refs/heads/data-cache:refs/remotes/origin/data-cache
+            if git cat-file -e origin/data-cache:data-cache 2>/dev/null; then git archive origin/data-cache data-cache | tar -x -C "$GITHUB_WORKSPACE"; fi
+          else
+            echo "Branch data-cache does not exist yet; this run starts with an empty enrichment cache."
+          fi
+
+      - name: Build catalog with provider budgets
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          OMDB_KEY: ${{ secrets.OMDB_KEY }}
+        run: npm run build:data -- --max-omdb="$OMDB_BUDGET" --max-tmdb="$TMDB_BUDGET"
+
+      - name: Validate generated catalog
+        run: npm run validate
+
+      - name: Require explicit authorization before publishing data or cache
+        env:
+          DATA_PUBLICATION_AUTHORIZED: ${{ vars.DATA_PUBLICATION_AUTHORIZED }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Deployment is restricted to the main branch."
+            exit 1
+          fi
+          if [ "$DATA_PUBLICATION_AUTHORIZED" != "true" ]; then
+            echo "Deployment blocked: set repository variable DATA_PUBLICATION_AUTHORIZED=true only after IMDb dataset publication permission is resolved."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_PAGES_PROJECT" ]; then
+            echo "Repository variable CLOUDFLARE_PAGES_PROJECT is required."
+            exit 1
+          fi
+
+      - name: Persist enrichment cache to dedicated branch when changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/ahme-data-cache-worktree"
+          rm -rf "$worktree"
+          if git ls-remote --exit-code --heads origin data-cache >/dev/null 2>&1; then
+            git fetch origin refs/heads/data-cache:refs/remotes/origin/data-cache
+            git worktree add --detach "$worktree" refs/remotes/origin/data-cache
+          else
+            git worktree add --orphan -b data-cache "$worktree"
+          fi
+          mkdir -p "$worktree/data-cache"
+          find "$worktree/data-cache" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          if [ -d "$GITHUB_WORKSPACE/data-cache" ]; then
+            cp -a "$GITHUB_WORKSPACE/data-cache/." "$worktree/data-cache/"
+          fi
+          git -C "$worktree" config user.name "github-actions[bot]"
+          git -C "$worktree" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$worktree" add -f --all data-cache
+          if ! git -C "$worktree" diff --cached --quiet; then
+            git -C "$worktree" commit -m "chore(data): update enrichment cache"
+            git -C "$worktree" push origin HEAD:refs/heads/data-cache
+            echo "Enrichment cache updated on data-cache branch."
+          else
+            echo "Enrichment cache unchanged; no commit created."
+          fi
+          git worktree remove --force "$worktree"
+
+      - name: Build static site
+        run: npm run build
+
+      - name: Check transfer budgets
+        run: npm run check:budgets
+
+      - name: Deploy Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name "${{ vars.CLOUDFLARE_PAGES_PROJECT }}" --branch main

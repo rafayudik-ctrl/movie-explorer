@@ -1,0 +1,225 @@
+/**
+ * Single source of truth for product thresholds, lookup tables and binary
+ * contract constants. Keep business rules and tunable values here.
+ */
+
+export const ALWAYS_SHOW_VOTES = 25_000;
+export const TOP_N_POPULAR = 100;
+export const CANDIDATE_MIN_VOTES = 3_000;
+/** Lower end of the year slider; the "≤1975" bucket also contains every older film. */
+export const MIN_RELEASE_YEAR = 1_975;
+/** Oldest release year accepted into the catalog (the default view must include all years). */
+export const MIN_CATALOG_YEAR = 1_870;
+
+export const CATALOG_BINARY = Object.freeze({
+  magic: 'AHME',
+  formatVersion: 1,
+  headerBytes: 32,
+  alignmentBytes: 4,
+  headerOffsets: Object.freeze({
+    formatVersion: 4,
+    reserved: 6,
+    count: 8,
+    reservedTailStart: 12,
+  }),
+  columns: Object.freeze([
+    Object.freeze({ name: 'ids', type: 'u32', bytesPerElement: 4 }),
+    Object.freeze({ name: 'votes', type: 'u32', bytesPerElement: 4 }),
+    Object.freeze({ name: 'genres', type: 'u32', bytesPerElement: 4 }),
+    Object.freeze({ name: 'years', type: 'u16', bytesPerElement: 2 }),
+    Object.freeze({ name: 'ratings', type: 'u8', bytesPerElement: 1 }),
+    Object.freeze({ name: 'metascores', type: 'u8', bytesPerElement: 1 }),
+    Object.freeze({ name: 'flags', type: 'u8', bytesPerElement: 1 }),
+  ]),
+  posterRecordBytes: 27,
+});
+
+export const VISIBILITY_RULES = Object.freeze({
+  topPopularVisibleMinRating: 6.5,
+  missingMetascoreMaxVotesExclusive: 6_000,
+  lowMetascoreMaxInclusive: 50,
+  lowRatingMaxInclusive: 5.0,
+  topPopularLowRatingMaxVotesExclusive: 15_000,
+  veryLowMetascoreMaxInclusive: 45,
+});
+
+/**
+ * Tiers are evaluated from the highest down and the first one whose IMDb rating
+ * AND Metascore minimums are both met wins. Each tier therefore applies "up to
+ * the limit of the next border", and a better score can never receive a lower
+ * tier than a worse one.
+ */
+export const BORDER_CODES = Object.freeze({
+  none: 0,
+  whiteGray: 1,
+  purple: 2,
+  golden: 3,
+});
+
+export const BORDER_TIERS = Object.freeze([
+  Object.freeze({
+    name: 'golden',
+    code: BORDER_CODES.golden,
+    minRating: 7.5,
+    minMetascore: 75,
+  }),
+  Object.freeze({
+    name: 'purple',
+    code: BORDER_CODES.purple,
+    minRating: 6.5,
+    minMetascore: 65,
+  }),
+  Object.freeze({
+    name: 'white-gray',
+    code: BORDER_CODES.whiteGray,
+    minRating: 5.5,
+    minMetascore: 55,
+  }),
+]);
+
+export const FLAG_LAYOUT = Object.freeze({
+  borderMask: 0b00000011,
+  sequelMask: 0b00000100,
+  ageGroupShift: 3,
+  ageGroupMask: 0b00011000,
+  ageGroupCodes: Object.freeze({
+    free: 0,
+    teen: 1,
+    adult: 2,
+  }),
+});
+
+export const AGE_RATING_GROUPS = Object.freeze({
+  free: Object.freeze(['G', 'PG', 'TV-G']),
+  teen: Object.freeze(['PG-13', 'TV-14']),
+  adult: Object.freeze(['R', 'NC-17', 'TV-MA', 'NOT RATED', 'N/A', 'NA', 'NR', 'UNKNOWN']),
+});
+
+export const AGE_RATING_PREFIX_GROUPS = Object.freeze({
+  free: Object.freeze(['TV-Y']),
+});
+
+export const AGE_UNKNOWN_GROUP = 'adult';
+
+/** IMDb-style genre labels, kept alphabetically for deterministic bit order. */
+export const GENRE_NAMES = Object.freeze([
+  'Action',
+  'Adventure',
+  'Animation',
+  'Biography',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Family',
+  'Fantasy',
+  'Film-Noir',
+  'Game-Show',
+  'History',
+  'Horror',
+  'Music',
+  'Musical',
+  'Mystery',
+  'News',
+  'Reality-TV',
+  'Romance',
+  'Sci-Fi',
+  'Short',
+  'Sport',
+  'Talk-Show',
+  'Thriller',
+  'War',
+  'Western',
+]);
+
+export const HOME_RELEASE_TYPES = Object.freeze([4, 5, 6]);
+export const DEFAULT_HOME_REGIONS = Object.freeze(['US', 'BR']);
+export const HOME_FALLBACK_DAYS = 180;
+
+// "X" is deliberately absent: as a title suffix it is far more often a name
+// ("Malcolm X", "Project X") than a sequel number.
+export const SEQUEL_ROMAN_NUMERALS = Object.freeze([
+  'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX',
+]);
+export const SEQUEL_TRAILING_DIGITS = Object.freeze(['2', '3', '4', '5', '6', '7', '8', '9']);
+export const SEQUEL_MIN_PART_NUMBER = 2;
+export const SEQUEL_OVERRIDES = Object.freeze({});
+
+export const RANKING_MISSING_METASCORE = -1;
+
+/** Existing pipeline/filter defaults retained for backward compatibility. */
+export const DEFAULT_FILTERS = Object.freeze({
+  releaseYear: Object.freeze({
+    from: MIN_RELEASE_YEAR,
+    to: null,
+  }),
+  rating: Object.freeze({
+    min: 0,
+    max: 10,
+  }),
+  votes: Object.freeze({
+    min: 0,
+    max: null,
+  }),
+  genres: Object.freeze([]),
+  ageGroups: Object.freeze(['free', 'teen', 'adult']),
+  antiComedy: false,
+});
+
+/** Browser filter defaults; kept separate from the existing pipeline contract. */
+export const CLIENT_DEFAULT_FILTERS = Object.freeze({
+  genres: Object.freeze([]),
+  sequels: false,
+  antiComedy: true,
+  year: Object.freeze({
+    min: MIN_RELEASE_YEAR,
+    max: null,
+  }),
+  age: Object.freeze({
+    free: true,
+    teen: true,
+    adult: true,
+  }),
+  search: '',
+});
+
+/** Build-time transport, cache and publication safeguards. */
+export const DATA_PIPELINE_CONFIG = Object.freeze({
+  concurrency: 8,
+  requestTimeoutMs: 20_000,
+  datasetTimeoutMs: 15 * 60 * 1_000,
+  retryAttempts: 3,
+  retryBaseDelayMs: 500,
+  retryMaxDelayMs: 8_000,
+  recentReleaseTtlDays: 7,
+  oldReleaseTtlDays: 180,
+  recentReleaseWindowDays: 365,
+  cacheFlushBatchSize: 50,
+  maxProviderFailureRate: 0.25,
+  compressedWarningBytes: 300 * 1024,
+  compressedLimitBytes: 500 * 1024,
+  popularPages: 5,
+  defaultOmdbBudget: 1_000,
+  defaultTmdbBudget: 20_000,
+});
+
+/** Browser-side work scheduling and persistence limits. */
+export const CLIENT_CONFIG = Object.freeze({
+  searchDebounceMs: 300,
+  sliderDebounceMs: 120,
+  maxSearchLength: 100,
+  maxUrlQueryLength: 768,
+  maxPersistedFilterStateLength: 2_048,
+  filterYieldEvery: 2_048,
+  postersIdleTimeoutMs: 1_200,
+  urlStateStorageKey: 'ahme.filters.v1',
+  filterCosts: Object.freeze({ genres: 10, antiComedy: 15, sequels: 20, age: 25, year: 30, search: 100 }),
+});
+
+/** Static hosting transfer budgets measured in compressed bytes. */
+export const BUILD_BUDGETS = Object.freeze({
+  initialJavaScriptGzipBytes: 25 * 1024,
+  cssGzipBytes: 10 * 1024,
+  catalogTitlesWarningGzipBytes: 300 * 1024,
+  catalogTitlesMaxGzipBytes: 500 * 1024,
+});

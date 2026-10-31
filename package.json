@@ -1,0 +1,24 @@
+{
+  "name": "at-home-movie-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static, client-side movie catalog and incremental data pipeline.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "node scripts/generate-icons.js && vite build",
+    "test": "node --test",
+    "icons": "node scripts/generate-icons.js",
+    "build:data": "node scripts/build-catalog.js",
+    "validate": "node scripts/validate.js",
+    "validate:data": "node scripts/validate.js",
+    "check:budgets": "node scripts/check-budgets.js",
+    "measure:worker": "node scripts/measure-worker-performance.js"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

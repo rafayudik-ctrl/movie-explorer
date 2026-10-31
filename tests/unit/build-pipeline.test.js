@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { validateDataDirectory } from '../../scripts/validate.js';
+import { runBuild } from '../../scripts/build-catalog.js';
+import { createFixtureProviders } from '../fixtures/providers.js';
+import { decode } from '../../src/shared/catalog-format.js';
+
+const now = new Date('2026-10-30T00:00:00.000Z');
+
+test('fixture pipeline filters, enriches, publishes, and validates sorted output', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-test-'));
+  const cacheDir = path.join(tempDir, 'cache');
+  const dataDir = path.join(tempDir, 'data');
+  const logs = [];
+  try {
+    const report = await runBuild({
+      providers: createFixtureProviders(),
+      now,
+      cacheDir,
+      dataDir,
+      overrides: { sequel: { tt0000010: true, tt0000020: true }, exclude: new Set() },
+      logger: { log: (...args) => logs.push(args.join(' ')), error: (...args) => logs.push(args.join(' ')) },
+    });
+    assert.equal(report.published, true);
+    assert.deepEqual(report.funnel, {
+      candidates: 3,
+      afterOverrides: 3,
+      topPopular: 1,
+      enriched: 3,
+      availableAtHome: 3,
+      visible: 2,
+      catalog: 2,
+    });
+    assert.equal(report.unenriched, 0);
+
+    const validation = await validateDataDirectory(dataDir);
+    assert.equal(validation.count, 2);
+    const { artifacts } = report;
+    const decoded = decode(artifacts.catalogBytes);
+    assert.deepEqual([...decoded.ids], [10, 20]);
+    assert.deepEqual([...decoded.votes], [30_000, 12_000]);
+    // Complete TMDB collection data outranks an explicit override; absent
+    // collection data falls through to the override before title heuristics.
+    assert.deepEqual([...decoded.flags], [19, 14]);
+    assert.equal(artifacts.manifest.topPopularIds.includes(20), true);
+    assert.equal(artifacts.manifest.count, 2);
+    assert.equal(report.sizes.catalog.raw > 0, true);
+    assert.equal(report.sizes.catalog.gzip > 0, true);
+    assert.equal(logs.some((line) => line.includes('Published: yes')), true);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('fixture mode can execute the full pipeline without publishing data', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-dry-'));
+  try {
+    const report = await runBuild({
+      providers: createFixtureProviders(),
+      now,
+      cacheDir: path.join(tempDir, 'cache'),
+      dataDir: path.join(tempDir, 'data'),
+      overrides: { sequel: {}, exclude: new Set() },
+      publish: false,
+      logger: { log() {}, error() {} },
+    });
+    assert.equal(report.published, false);
+    assert.equal(report.funnel.catalog, 2);
+    assert.ok(report.artifacts.catalogBytes instanceof Uint8Array);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('provider failure-rate guard keeps the previous published manifest untouched', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-guard-'));
+  const dataDir = path.join(tempDir, 'data');
+  const cacheDir = path.join(tempDir, 'cache');
+  const { writeFile, readFile, mkdir } = await import('node:fs/promises');
+  try {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(dataDir, 'manifest.json'), '{"version":"previous"}\n');
+    const providers = createFixtureProviders();
+    providers.tmdb.stats.calls = 4;
+    providers.tmdb.stats.successes = 1;
+    providers.tmdb.stats.failures = 3;
+    const report = await runBuild({
+      providers,
+      now,
+      cacheDir,
+      dataDir,
+      overrides: { sequel: {}, exclude: new Set() },
+      logger: { log() {}, error() {} },
+    });
+    assert.equal(report.aborted, true);
+    assert.equal(report.published, false);
+    assert.equal(await readFile(path.join(dataDir, 'manifest.json'), 'utf8'), '{"version":"previous"}\n');
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('an exhausted refresh budget keeps serving cached enrichment instead of shrinking the catalog', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-stale-'));
+  const cacheDir = path.join(tempDir, 'cache');
+  const { writeFile, mkdir } = await import('node:fs/promises');
+  try {
+    await mkdir(cacheDir, { recursive: true });
+    const stale = '2020-01-01T00:00:00.000Z';
+    const fresh = '2026-10-29T00:00:00.000Z';
+    // The highest-voted title is past its TTL and the next one is fresh: with no
+    // refresh budget left the old pipeline stopped at the first stale entry and
+    // dropped every later one, including the fresh entry.
+    await writeFile(path.join(cacheDir, 'enrichment.json'), JSON.stringify({
+      tt0000010: {
+        tmdbId: 101, posterHash: '123456789012345678901234567', collectionId: 900,
+        releases: [{ region: 'US', type: 4, date: '2020-01-01' }],
+        tmdbFetchedAt: stale, metascore: 80, rated: 'R', omdbFetchedAt: stale,
+      },
+      tt0000020: {
+        tmdbId: 102, posterHash: null, collectionId: null,
+        releases: [{ region: 'BR', type: 5, date: '2019-01-01' }],
+        tmdbFetchedAt: fresh, metascore: 70, rated: 'PG-13', omdbFetchedAt: fresh,
+      },
+    }));
+    const providers = createFixtureProviders();
+    providers.omdb.remainingCalls = 0;
+    providers.tmdb.remainingCalls = 0;
+    const report = await runBuild({
+      providers,
+      now,
+      cacheDir,
+      dataDir: path.join(tempDir, 'data'),
+      overrides: { sequel: {}, exclude: new Set() },
+      publish: false,
+      logger: { log() {}, error() {} },
+    });
+    assert.equal(report.aborted, false);
+    assert.deepEqual([...decode(report.artifacts.catalogBytes).ids], [10, 20]);
+    assert.equal(report.staleEnrichment, 1);
+    // Only the never-enriched title is left out; no provider call was made.
+    assert.equal(report.unenriched, 1);
+    assert.equal(providers.omdb.stats.calls, 0);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('an exhausted OMDb budget does not replace the catalog with an empty build', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-zero-budget-'));
+  const dataDir = path.join(tempDir, 'data');
+  const { writeFile, readFile, mkdir } = await import('node:fs/promises');
+  try {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(dataDir, 'manifest.json'), '{"version":"previous"}\n');
+    const providers = createFixtureProviders();
+    providers.omdb.remainingCalls = 0;
+    const report = await runBuild({
+      providers,
+      now,
+      cacheDir: path.join(tempDir, 'cache'),
+      dataDir,
+      overrides: { sequel: {}, exclude: new Set() },
+      logger: { log() {}, error() {} },
+    });
+    assert.equal(report.aborted, true);
+    assert.equal(report.unenriched, 3);
+    assert.equal(report.published, false);
+    assert.equal(await readFile(path.join(dataDir, 'manifest.json'), 'utf8'), '{"version":"previous"}\n');
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});

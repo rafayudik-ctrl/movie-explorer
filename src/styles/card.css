@@ -1,0 +1,213 @@
+.movie-grid {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.movie-grid__spacer {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+}
+
+.movie-grid__canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+}
+
+.movie-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--movie-card-width);
+  height: var(--movie-card-height);
+  contain: layout paint style;
+}
+
+.movie-card__surface {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #3b4b60;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.movie-card__poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: linear-gradient(145deg, #253246, #131c29);
+}
+
+.movie-card__poster.is-placeholder::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 1rem;
+  color: #d5deea;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+  place-items: center;
+  content: "Pôster indisponível";
+}
+
+.movie-card__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.movie-card__body {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 0.3rem;
+  padding: 0.62rem 0.68rem 0.7rem;
+}
+
+.movie-card__title {
+  display: -webkit-box;
+  min-height: 2.65em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.movie-card__year {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.movie-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.18rem;
+  margin: 0.1rem 0 0;
+}
+
+.movie-card__stat {
+  min-width: 0;
+}
+
+.movie-card__stat dt {
+  color: var(--color-text-muted);
+  font-size: 0.66rem;
+  line-height: 1.2;
+}
+
+.movie-card__stat dd {
+  margin: 0.12rem 0 0;
+  color: var(--color-text);
+  font-size: 0.79rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.movie-card.tier-1::before,
+.movie-card.tier-2::before,
+.movie-card.tier-3::before {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  content: "";
+  pointer-events: none;
+}
+
+.movie-card.tier-1::before {
+  border-color: var(--color-white-gray);
+}
+
+.movie-card.tier-2::before {
+  border-color: var(--color-purple);
+}
+
+.movie-card.tier-3::before {
+  border-color: var(--color-golden);
+}
+
+.catalog-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+  gap: 1rem;
+}
+
+.skeleton-card {
+  height: 350px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.skeleton-card__poster,
+.skeleton-card__line {
+  background: #2a394d;
+}
+
+.skeleton-card__poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+.skeleton-card__line {
+  height: 0.75rem;
+  margin: 0.85rem 0.7rem;
+  border-radius: 999px;
+}
+
+.skeleton-card__line:last-child {
+  width: 58%;
+}
+
+.load-error {
+  padding: 1.2rem;
+  border: 1px solid #a94f4a;
+  border-radius: var(--radius-lg);
+  background: #321d21;
+  color: #ffe5e1;
+}
+
+.load-error p {
+  margin: 0 0 0.9rem;
+}
+
+.retry-button {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #f0b3aa;
+  border-radius: var(--radius-md);
+  background: #522b30;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.empty-state {
+  padding: 2rem 1rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  text-align: center;
+}

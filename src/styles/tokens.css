@@ -1,0 +1,40 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --color-canvas: #0c1119;
+  --color-surface: #151e2a;
+  --color-surface-raised: #1b2736;
+  --color-surface-soft: #202e40;
+  --color-text: #f4f7fb;
+  --color-text-muted: #b8c4d4;
+  --color-text-subtle: #9eacc0;
+  --color-border: #43536a;
+  --color-border-strong: #71829a;
+  --color-accent: #a8d5ff;
+  --color-accent-ink: #081522;
+  --color-danger: #ffb4ab;
+  --color-golden: #e8c66d;
+  --color-purple: #d0b2ff;
+  --color-white-gray: #d8e1eb;
+  --radius-sm: 0.55rem;
+  --radius-md: 0.9rem;
+  --radius-lg: 1.25rem;
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 22%);
+  --page-width: 1440px;
+  --movie-card-width: 148px;
+  --movie-card-height: 350px;
+  --movie-column-gap: 14px;
+  --movie-row-gap: 22px;
+  --focus-outline: 3px solid #a8d5ff;
+}
+
+@media (min-width: 760px) {
+  :root {
+    --movie-card-width: 168px;
+    --movie-card-height: 374px;
+    --movie-column-gap: 18px;
+    --movie-row-gap: 26px;
+  }
+}

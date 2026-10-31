@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: [data-cache]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Bootstrap only while the repository is missing its lockfile. Commit
+      # package-lock.json after the first connected npm install for reproducible CI.
+      - name: Generate lockfile when not yet committed
+        if: ${{ hashFiles('package-lock.json') == '' }}
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Run fixture data pipeline
+        run: npm run build:data -- --fixtures
+
+      - name: Validate fixture artifacts
+        run: npm run validate -- --fixtures
+
+      - name: Build static site and generated icons
+        run: npm run build
+
+      - name: Check transfer budgets
+        run: npm run check:budgets
