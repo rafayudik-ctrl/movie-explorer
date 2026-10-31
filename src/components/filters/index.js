@@ -5,13 +5,19 @@ import { createDefaultFilterState } from '../../domain/filters/engine.js';
 function currentYear() { return new Date().getFullYear(); }
 
 function labelForRange(value, type) {
-  if (type === 'min') return value <= MIN_RELEASE_YEAR ? '≤1975' : `A partir de ${value}`;
+  if (type === 'min') return value <= MIN_RELEASE_YEAR ? String(MIN_RELEASE_YEAR) : `A partir de ${value}`;
   return value >= currentYear() ? 'Qualquer ano' : `Até ${value}`;
 }
 
-/** Native, delegated and keyboard-accessible filter controls. */
-export function createFiltersPanel(root, store, { windowRef = globalThis.window } = {}) {
-  if (!root || !store) throw new TypeError('Filters panel requires a root element and store.');
+/**
+ * Native, delegated and keyboard-accessible filter controls.
+ * `root` (sidebar) holds the genres; `topRoot` (below the movie count) holds
+ * year, preferences, age rating and the clear button.
+ */
+export function createFiltersPanel(root, store, { topRoot, windowRef = globalThis.window } = {}) {
+  if (!root || !topRoot || !store) throw new TypeError('Filters panel requires a sidebar root, a top root and a store.');
+  const roots = [root, topRoot];
+  const find = (selector) => topRoot.querySelector(selector) ?? root.querySelector(selector);
   const genreButtons = GENRE_NAMES.map((genre) => (
     `<button class="genre-chip" type="button" data-genre="${genre}" aria-pressed="false">${getGenreLabelPtBr(genre)}</button>`
   )).join('');
@@ -19,11 +25,28 @@ export function createFiltersPanel(root, store, { windowRef = globalThis.window 
 
   root.innerHTML = `
     <details class="filters-details">
-      <summary class="filters-summary">Filtros</summary>
+      <summary class="filters-summary">Gêneros</summary>
       <div class="filters-panel">
         <fieldset class="filter-group filter-group--genres">
           <legend>Gêneros <span class="filter-hint">(qualquer selecionado)</span></legend>
           <div class="genre-chips">${genreButtons}</div>
+        </fieldset>
+      </div>
+    </details>
+  `;
+
+  topRoot.innerHTML = `
+    <details class="filters-details">
+      <summary class="filters-summary">Filtros</summary>
+      <div class="filters-panel filters-panel--top">
+        <fieldset class="filter-group filter-group--year">
+          <legend>Ano de lançamento</legend>
+          <label for="filter-year-min">A partir de</label>
+          <output class="range-output" data-year-min-label>${MIN_RELEASE_YEAR}</output>
+          <input id="filter-year-min" data-year-min type="range" min="${MIN_RELEASE_YEAR}" max="${yearMax}" step="1" value="${MIN_RELEASE_YEAR}" />
+          <label for="filter-year-max">Até</label>
+          <output class="range-output" data-year-max-label>Qualquer ano</output>
+          <input id="filter-year-max" data-year-max type="range" min="${MIN_RELEASE_YEAR}" max="${yearMax}" step="1" value="${yearMax}" />
         </fieldset>
 
         <fieldset class="filter-group">
@@ -41,16 +64,6 @@ export function createFiltersPanel(root, store, { windowRef = globalThis.window 
           <p class="filter-explanation" data-anti-comedy-note hidden>Desativada enquanto Comédia estiver selecionada.</p>
         </fieldset>
 
-        <fieldset class="filter-group filter-group--year">
-          <legend>Ano de lançamento</legend>
-          <label for="filter-year-min">A partir de</label>
-          <output class="range-output" data-year-min-label>≤1975</output>
-          <input id="filter-year-min" data-year-min type="range" min="${MIN_RELEASE_YEAR}" max="${yearMax}" step="1" value="${MIN_RELEASE_YEAR}" />
-          <label for="filter-year-max">Até</label>
-          <output class="range-output" data-year-max-label>Qualquer ano</output>
-          <input id="filter-year-max" data-year-max type="range" min="${MIN_RELEASE_YEAR}" max="${yearMax}" step="1" value="${yearMax}" />
-        </fieldset>
-
         <fieldset class="filter-group">
           <legend>Classificação etária</legend>
           <label class="checkbox-row" for="filter-age-free"><input id="filter-age-free" type="checkbox" data-age="free" checked /> Livre</label>
@@ -63,10 +76,11 @@ export function createFiltersPanel(root, store, { windowRef = globalThis.window 
     </details>
   `;
 
-  const details = root.querySelector('.filters-details');
+  const detailsList = roots.map((element) => element.querySelector('.filters-details'));
   const searchMedia = windowRef?.matchMedia?.('(min-width: 760px)') ?? null;
   function applyDetailsMode() {
-    if (searchMedia) details.open = searchMedia.matches;
+    if (!searchMedia) return;
+    for (const details of detailsList) details.open = searchMedia.matches;
   }
   applyDetailsMode();
   searchMedia?.addEventListener?.('change', applyDetailsMode);
@@ -124,39 +138,43 @@ export function createFiltersPanel(root, store, { windowRef = globalThis.window 
       button.setAttribute('aria-pressed', String(selected));
       button.classList.toggle('is-selected', selected);
     }
-    const sequels = root.querySelector('[data-filter="sequels"]');
-    const antiComedy = root.querySelector('[data-filter="antiComedy"]');
+    const sequels = find('[data-filter="sequels"]');
+    const antiComedy = find('[data-filter="antiComedy"]');
     sequels.checked = state.sequels;
     antiComedy.checked = state.antiComedy;
     const antiComedyDisabled = state.genres.includes('Comedy');
     antiComedy.disabled = antiComedyDisabled;
     antiComedy.setAttribute('aria-disabled', String(antiComedyDisabled));
     antiComedy.closest('.switch-row')?.classList.toggle('is-disabled', antiComedyDisabled);
-    root.querySelector('[data-anti-comedy-note]').hidden = !antiComedyDisabled;
+    find('[data-anti-comedy-note]').hidden = !antiComedyDisabled;
     for (const group of ['free', 'teen', 'adult']) {
-      root.querySelector(`[data-age="${group}"]`).checked = state.age[group];
+      find(`[data-age="${group}"]`).checked = state.age[group];
     }
-    const minInput = root.querySelector('[data-year-min]');
-    const maxInput = root.querySelector('[data-year-max]');
+    const minInput = find('[data-year-min]');
+    const maxInput = find('[data-year-max]');
     minInput.value = String(state.year.min);
     maxInput.value = String(state.year.max ?? yearMax);
-    root.querySelector('[data-year-min-label]').textContent = labelForRange(state.year.min, 'min');
-    root.querySelector('[data-year-max-label]').textContent = labelForRange(state.year.max ?? yearMax, 'max');
+    find('[data-year-min-label]').textContent = labelForRange(state.year.min, 'min');
+    find('[data-year-max-label]').textContent = labelForRange(state.year.max ?? yearMax, 'max');
   }
 
-  root.addEventListener('click', onClick);
-  root.addEventListener('change', onChange);
-  root.addEventListener('input', onInput);
+  for (const element of roots) {
+    element.addEventListener('click', onClick);
+    element.addEventListener('change', onChange);
+    element.addEventListener('input', onInput);
+  }
   const unsubscribe = store.subscribe(render);
   render(store.get());
 
   function destroy() {
     unsubscribe();
-    root.removeEventListener('click', onClick);
-    root.removeEventListener('change', onChange);
-    root.removeEventListener('input', onInput);
+    for (const element of roots) {
+      element.removeEventListener('click', onClick);
+      element.removeEventListener('change', onChange);
+      element.removeEventListener('input', onInput);
+      element.replaceChildren();
+    }
     searchMedia?.removeEventListener?.('change', applyDetailsMode);
-    root.replaceChildren();
   }
 
   return Object.freeze({ render, destroy });

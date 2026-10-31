@@ -36,6 +36,7 @@ test('TMDB uses Bearer auth, maps popular movies to IMDb ids, and summarizes det
   assert.deepEqual(enrichment, {
     tmdbId: 44,
     posterHash: 'a'.repeat(27),
+    originalLanguage: null,
     collectionId: 99,
     releases: [{ region: 'BR', type: 4, date: '2024-03-01' }],
   });
@@ -54,4 +55,29 @@ test('TMDB keeps 26-character poster hashes (older posters, e.g. The Departed)',
   };
   const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5 });
   assert.equal((await provider.getMovieByImdbId('tt0407887')).posterHash, hash);
+});
+
+test('TMDB skips the details call and flags Hindi originals', async () => {
+  const paths = [];
+  const fetchImpl = async (url) => {
+    paths.push(new URL(url).pathname);
+    return new Response(JSON.stringify({ movie_results: [{ id: 77, original_language: 'hi' }] }));
+  };
+  const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5 });
+  const result = await provider.getMovieByImdbId('tt0000077');
+  assert.equal(result.originalLanguage, 'hi');
+  assert.equal(result.posterHash, null);
+  assert.deepEqual(paths, ['/3/find/tt0000077']);
+});
+
+test('TMDB records the original language of other films normally', async () => {
+  const fetchImpl = async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname.startsWith('/3/find/')) return new Response(JSON.stringify({ movie_results: [{ id: 5, original_language: 'en' }] }));
+    return new Response(JSON.stringify({ id: 5, poster_path: '/abc.jpg', release_dates: { results: [] } }));
+  };
+  const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5 });
+  const result = await provider.getMovieByImdbId('tt0000005');
+  assert.equal(result.originalLanguage, 'en');
+  assert.equal(result.posterHash, 'abc');
 });

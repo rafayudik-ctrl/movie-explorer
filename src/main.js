@@ -101,17 +101,18 @@ export async function startClient({
   const emptyState = documentRef.getElementById('empty-state');
   const gridRoot = documentRef.getElementById('movie-grid');
   const filtersRoot = documentRef.getElementById('filters-root');
+  const filtersTop = documentRef.getElementById('filters-top');
   const searchForm = documentRef.getElementById('search-form');
   const searchInput = documentRef.getElementById('movie-search');
 
-  for (const [name, element] of Object.entries({ countNode, errorBox, errorMessage, retryButton, skeleton, emptyState, gridRoot, filtersRoot, searchForm, searchInput })) {
+  for (const [name, element] of Object.entries({ countNode, errorBox, errorMessage, retryButton, skeleton, emptyState, gridRoot, filtersRoot, filtersTop, searchForm, searchInput })) {
     if (!element) throw new Error(`Required UI element #${name} is missing from index.html.`);
   }
 
   const loader = createCatalogLoader({ baseUrl, fetchImpl, idleWindow: windowRef });
   const store = createStore(createDefaultFilterState());
   const urlState = createUrlState(store, { windowRef });
-  const filtersPanel = createFiltersPanel(filtersRoot, store, { windowRef });
+  const filtersPanel = createFiltersPanel(filtersRoot, store, { topRoot: filtersTop, windowRef });
 
   let worker = null;
   let workerClient = null;

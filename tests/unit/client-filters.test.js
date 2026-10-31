@@ -40,15 +40,15 @@ test('anti-comedy excludes Comedy only when Comedy is not selected', async () =>
   assert.deepEqual([...disabled], [0, 1, 2, 3, 4, 5]);
 });
 
-test('year lower endpoint includes all years <= 1975; higher endpoint applies a lower bound', async () => {
+test('year lower endpoint (1965) means no lower bound; higher endpoint applies a lower bound', async () => {
   const { columns } = makeClientCatalog();
-  columns.years[3] = 1950;
-  const allYears = await run(columns, { year: { min: 1975, max: null } });
+  columns.years[3] = 1965;
+  const allYears = await run(columns, { year: { min: 1965, max: null } });
   assert.deepEqual([...allYears], [0, 1, 2, 3, 4, 5]);
-  const from1976 = await run(columns, { year: { min: 1976, max: null } });
-  assert.deepEqual([...from1976], [0, 1, 2, 4, 5]);
-  const through1975 = await run(columns, { year: { min: 1975, max: 1975 } });
-  assert.deepEqual([...through1975], [3]);
+  const from1966 = await run(columns, { year: { min: 1966, max: null } });
+  assert.deepEqual([...from1966], [0, 1, 2, 4, 5]);
+  const through1965 = await run(columns, { year: { min: 1965, max: 1965 } });
+  assert.deepEqual([...through1965], [3]);
 });
 
 test('age filter includes only enabled age groups', async () => {

@@ -9,8 +9,10 @@ import {
   BORDER_CODES,
   CATALOG_BINARY,
   DATA_PIPELINE_CONFIG,
+  EXCLUDED_ORIGINAL_LANGUAGES,
   FLAG_LAYOUT,
   GENRE_NAMES,
+  TMDB_CACHE_SCHEMA,
 } from '../src/config/app.config.js';
 import { getAgeGroup } from '../src/domain/age-groups.js';
 import { getBorderTier } from '../src/domain/borders.js';
@@ -274,15 +276,21 @@ export async function runBuild({
   let stopOmdb = Boolean(providers.omdb.dailyLimitReached);
   let stopTmdb = false;
   report.staleEnrichment = 0;
+  report.excludedLanguage = 0;
 
   // Every candidate is visited. A provider budget that runs out only stops
   // further refreshes: entries already in the cache keep being used (even past
   // their TTL) so that an exhausted budget cannot silently shrink the catalog.
   for (const candidate of queue) {
     let cached = enrichmentCache[candidate.imdbId] ?? {};
-    // posterV 2: entries cached before 26-character poster hashes were accepted
-    // hold a null poster for such films and must be fetched again.
-    const tmdbFresh = cached.posterV === 2
+    // Films in an excluded language (Hindi) are dropped before any further call.
+    if (EXCLUDED_ORIGINAL_LANGUAGES.includes(cached.originalLanguage)) {
+      report.excludedLanguage += 1;
+      continue;
+    }
+    // Entries cached with an older TMDB schema lack the original language (and,
+    // before schema 2, held a null poster for 26-character hashes): fetch again.
+    const tmdbFresh = cached.tmdbSchema === TMDB_CACHE_SCHEMA
       && isProviderCacheFresh(cached, 'tmdb', candidate.year, now.getTime());
     const omdbFresh = isProviderCacheFresh(cached, 'omdb', candidate.year, now.getTime());
     const omdbBlocked = stopOmdb || providers.omdb.remainingCalls === 0;
@@ -305,11 +313,16 @@ export async function runBuild({
             collectionId: tmdbResult.collectionId,
             releases: tmdbResult.releases ?? [],
             tmdbFetchedAt: now.toISOString(),
-            posterV: 2,
+            originalLanguage: tmdbResult.originalLanguage ?? null,
+            tmdbSchema: TMDB_CACHE_SCHEMA,
           }, now);
           enrichmentCache[candidate.imdbId] = cached;
           enrichmentUpdates += 1;
           await checkpointEnrichment();
+          if (EXCLUDED_ORIGINAL_LANGUAGES.includes(cached.originalLanguage)) {
+            report.excludedLanguage += 1;
+            continue;
+          }
         }
       } catch (error) {
         if (error.name === 'RequestBudgetExceededError') stopTmdb = true;
@@ -444,6 +457,7 @@ export function printReport(report, providerStats = {}, logger = console) {
   logger.log('\nAt Home Movie Explorer — build report');
   logger.log('Funnel:', JSON.stringify(report.funnel));
   logger.log(`Movies without complete enrichment: ${report.unenriched}`);
+  if (report.excludedLanguage) logger.log(`Movies skipped because of an excluded original language: ${report.excludedLanguage}`);
   if (report.staleEnrichment) {
     logger.log(`Movies published from enrichment data older than its TTL (refresh budget exhausted or provider failed): ${report.staleEnrichment}`);
   }

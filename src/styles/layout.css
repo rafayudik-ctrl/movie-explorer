@@ -63,6 +63,10 @@
   min-width: 0;
 }
 
+.filters-top {
+  margin-bottom: 1rem;
+}
+
 .catalog-status-row {
   display: flex;
   min-height: 2.8rem;
@@ -141,17 +145,13 @@
 
   .page-layout {
     grid-template-columns: 246px minmax(0, 1fr);
+    align-items: start;
     gap: 1.5rem;
     padding: 1.5rem;
   }
 
-  .filters-aside {
-    position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
+  /* No sticky/inner-scroll sidebar: TV browsers (Fire TV Silk) cannot scroll a
+     nested container with the D-pad, so the sidebar flows with the page. */
 
   .site-footer {
     padding-inline: 1.5rem;

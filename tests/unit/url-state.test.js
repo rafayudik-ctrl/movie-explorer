@@ -37,7 +37,7 @@ test('malicious and invalid query values fall back to safe defaults', () => {
   assert.deepEqual(result.genres, []);
   assert.equal(result.sequels, false);
   assert.equal(result.antiComedy, true);
-  assert.deepEqual(result.year, { min: 1975, max: null });
+  assert.deepEqual(result.year, { min: 1965, max: null });
   assert.deepEqual(result.age, { free: true, teen: true, adult: true });
   assert.equal(result.search, '<script>');
   assert.equal(parseFilterState('?s=1&s=0').sequels, false);
@@ -51,7 +51,7 @@ test('unsafe localStorage objects are validated and prototype keys are ignored',
   const safe = validateFilterState(parsed);
   assert.equal(safe.sequels, false);
   assert.deepEqual(safe.genres, []);
-  assert.deepEqual(safe.year, { min: 1975, max: null });
+  assert.deepEqual(safe.year, { min: 1965, max: null });
   assert.deepEqual(safe.age, { free: true, teen: true, adult: true });
   assert.equal({}.polluted, undefined);
 });

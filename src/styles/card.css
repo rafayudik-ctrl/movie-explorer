@@ -99,8 +99,8 @@
 
 .movie-card__stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.18rem;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 0.18rem 0.6rem;
   margin: 0.1rem 0 0;
 }
 
@@ -110,8 +110,11 @@
 
 .movie-card__stat dt {
   color: var(--color-text-muted);
+  overflow: hidden;
   font-size: 0.66rem;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .movie-card__stat dd {

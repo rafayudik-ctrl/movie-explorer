@@ -6,10 +6,17 @@
 export const ALWAYS_SHOW_VOTES = 25_000;
 export const TOP_N_POPULAR = 100;
 export const CANDIDATE_MIN_VOTES = 3_000;
-/** Lower end of the year slider; the "≤1975" bucket also contains every older film. */
-export const MIN_RELEASE_YEAR = 1_975;
-/** Oldest release year accepted into the catalog (the default view must include all years). */
-export const MIN_CATALOG_YEAR = 1_870;
+/** Oldest release year of the catalog: older films are never fetched nor listed. Also the slider's lower end. */
+export const MIN_CATALOG_YEAR = 1_965;
+/** Lower end of the year slider (its first position means "no lower bound"). */
+export const MIN_RELEASE_YEAR = MIN_CATALOG_YEAR;
+/**
+ * TMDB original languages that are never listed. Not user-controllable: the
+ * pipeline neither enriches nor publishes these films (hi = Hindi).
+ */
+export const EXCLUDED_ORIGINAL_LANGUAGES = Object.freeze(['hi']);
+/** Version of the TMDB data stored in the enrichment cache; older entries are fetched again. */
+export const TMDB_CACHE_SCHEMA = 3;
 
 export const CATALOG_BINARY = Object.freeze({
   magic: 'AHME',

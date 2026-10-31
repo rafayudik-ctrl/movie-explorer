@@ -32,7 +32,7 @@ function toPosterHash(bytes, offset) {
     }
     hash += String.fromCharCode(code);
   }
-  return hasNonZero && hash.length === POSTER_HASH_BYTES ? hash : null;
+  return hasNonZero ? hash : null;
 }
 
 function makeElement(documentRef, tag, className, text) {
@@ -62,9 +62,11 @@ function createCard(documentRef) {
   const year = makeElement(documentRef, 'p', 'movie-card__year', '—');
   const stats = makeElement(documentRef, 'dl', 'movie-card__stats');
   const statNodes = {};
-  for (const [key, label] of [['rating', 'IMDb'], ['metascore', 'Metascore'], ['votes', 'Votos']]) {
+  for (const [key, label, fullLabel] of [['rating', 'IMDb', 'Nota IMDb'], ['metascore', 'Meta', 'Metascore'], ['votes', 'Votos', 'Votos no IMDb']]) {
     const item = makeElement(documentRef, 'div', `movie-card__stat movie-card__stat--${key}`);
-    item.append(makeElement(documentRef, 'dt', '', label));
+    const term = makeElement(documentRef, 'dt', '', label);
+    term.setAttribute('title', fullLabel);
+    item.append(term);
     const value = makeElement(documentRef, 'dd', '', '—');
     item.append(value);
     stats.append(item);

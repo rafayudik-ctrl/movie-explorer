@@ -43,7 +43,7 @@ jobs:
       - name: Validate fixture artifacts
         run: npm run validate -- --fixtures
 
-      - name: Build static site and generated icons
+      - name: Build static site
         run: npm run build
 
       - name: Check transfer budgets

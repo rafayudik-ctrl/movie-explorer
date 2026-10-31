@@ -25,11 +25,11 @@ test('readGzipTsv propagates transfer errors instead of treating truncation as v
   await assert.rejects(consuming, /synthetic transfer interruption/);
 });
 
-test('IMDb provider keeps films released before 1975 so that the default view covers every year', async () => {
+test('IMDb provider drops films released before 1965 and keeps every later year', async () => {
   const tsv = (rows) => gzipSync(`${rows.map((row) => row.join('\t')).join('\n')}\n`);
   const basics = tsv([
     ['tconst', 'titleType', 'primaryTitle', 'originalTitle', 'isAdult', 'startYear', 'endYear', 'runtimeMinutes', 'genres'],
-    ['tt0000101', 'movie', 'Old Classic', 'Old Classic', '0', '1950', '\\N', '90', 'Drama'],
+    ['tt0000101', 'movie', 'Old Classic', 'Old Classic', '0', '1964', '\\N', '90', 'Drama'],
     ['tt0000102', 'movie', 'Seventy Two', 'Seventy Two', '0', '1972', '\\N', '120', 'Crime,Drama'],
     ['tt0000103', 'movie', 'Before Cinema', 'Before Cinema', '0', '1850', '\\N', '10', 'Short'],
     ['tt0000104', 'movie', 'No Year', 'No Year', '0', '\\N', '\\N', '10', 'Drama'],
@@ -46,8 +46,8 @@ test('IMDb provider keeps films released before 1975 so that the default view co
   const fetchImpl = async (url) => new Response(url.endsWith('basics') ? basics : ratings, { status: 200 });
   const provider = createImdbDatasetsProvider({ fetchImpl, urls: { basics: 'https://fixture/basics', ratings: 'https://fixture/ratings' } });
   const candidates = await provider.getCandidates();
-  assert.deepEqual(candidates.map((movie) => movie.imdbId), ['tt0000102', 'tt0000101', 'tt0000105']);
-  assert.deepEqual(candidates.map((movie) => movie.year), [1972, 1950, 2015]);
+  assert.deepEqual(candidates.map((movie) => movie.imdbId), ['tt0000102', 'tt0000105']);
+  assert.deepEqual(candidates.map((movie) => movie.year), [1972, 2015]);
 });
 
 test('IMDb provider joins streamed datasets and filters to eligible movie candidates', async () => {

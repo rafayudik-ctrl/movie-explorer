@@ -8,14 +8,15 @@ This table maps the implemented rules to the automated tests that protect them. 
 | User genre filter | OR semantics: any selected genre matches; empty selection includes all | `client-filters.test.js`: “genres uses OR semantics and empty selection means every movie” |
 | Sequel filter | Sequences hidden by default; shown when enabled | `client-filters.test.js`: “sequels are hidden by default and shown when explicitly enabled” |
 | Anti-comedy | Default on; excludes Comedy only when Comedy is not selected; selecting Comedy disables its effect | `client-filters.test.js`: “anti-comedy excludes Comedy only when Comedy is not selected” |
-| Year filter | Lower endpoint 1975 means `<=1975` and includes older releases; a higher minimum applies a lower bound; max is inclusive | `client-filters.test.js`: “year lower endpoint includes all years <= 1975; higher endpoint applies a lower bound” |
+| Year filter | Lower endpoint 1965 means no lower bound; a higher minimum applies a lower bound; max is inclusive | `client-filters.test.js`: “year lower endpoint (1965) means no lower bound; higher endpoint applies a lower bound” |
 | Age filter | Only enabled free/teen/adult groups remain; all enabled means no restriction | `client-filters.test.js`: “age filter includes only enabled age groups” |
 | Search | Substring search, case- and accent-insensitive | `client-filters.test.js`: “search is case- and accent-insensitive substring matching” |
 | Filter order | Filter engine preserves incoming catalog indices and does not sort; active predicates are ordered by declared cost | `client-filters.test.js`: “engine retains the incoming catalog index order and never sorts”; “filter compilation sorts active predicates from cheaper to more expensive” |
 | Golden border | Golden at inclusive rating 7.5 and Metascore 75; higher tier wins over lower tiers | `borders.test.js`: “golden threshold is inclusive” |
 | Purple border | Purple is selected below the golden Metascore boundary when its own lower bounds are met | `borders.test.js`: “purple is selected immediately below the golden metascore boundary” |
 | White-gray border | Inclusive lower limits; applies until a higher tier is met; a better score never gets a lower tier | `borders.test.js`: “white-gray threshold is inclusive and applies until a higher tier is met”; “a better score never receives a lower border tier than a worse one” |
-| Films before 1975 | Kept in the catalog so "all years" is the real default | `imdb-datasets.test.js`: “IMDb provider keeps films released before 1975…” |
+| Films before 1965 | Never fetched nor listed | `imdb-datasets.test.js`: “IMDb provider drops films released before 1965…” |
+| Hindi films | TMDB original language `hi` is excluded without a details or OMDb call, also when cached | `tmdb.test.js`: “TMDB skips the details call and flags Hindi originals”; `build-pipeline.test.js`: “Hindi originals are excluded before OMDb is called, even when cached” |
 | Stale cache fallback | Exhausted refresh budget does not drop cached titles | `build-pipeline.test.js`: “an exhausted refresh budget keeps serving cached enrichment…” |
 | Search performance/correctness | Linear scan; same result as per-title substring test | `client-filters.test.js`: “search matches the naive per-title substring test…” |
 | Missing Metascore | No border is assigned without a Metascore | `borders.test.js`: “missing metascore and insufficient scores produce no border” |

@@ -1,4 +1,4 @@
-import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, TOP_N_POPULAR } from '../../src/config/app.config.js';
+import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, EXCLUDED_ORIGINAL_LANGUAGES, TOP_N_POPULAR } from '../../src/config/app.config.js';
 import { createHttpClient, RequestBudgetExceededError } from '../lib/http-client.js';
 
 const API_BASE = 'https://api.themoviedb.org/3';
@@ -91,6 +91,12 @@ export function createTmdbProvider({
     const match = find.movie_results[0];
     if (!match || !Number.isSafeInteger(match.id)) return null;
 
+    const originalLanguage = typeof match.original_language === 'string' ? match.original_language.toLowerCase() : null;
+    if (originalLanguage && EXCLUDED_ORIGINAL_LANGUAGES.includes(originalLanguage)) {
+      // Excluded language: the film is dropped, so the details call is skipped.
+      return { tmdbId: match.id, originalLanguage, posterHash: null, collectionId: null, releases: [] };
+    }
+
     const details = await client.getJson(`${API_BASE}/movie/${match.id}?append_to_response=release_dates`);
     if (!Number.isSafeInteger(details.id) || details.id !== match.id) {
       const message = `TMDB movie details returned an invalid id for ${imdbId}.`;
@@ -106,6 +112,7 @@ export function createTmdbProvider({
     }
     return {
       tmdbId: details.id,
+      originalLanguage: originalLanguage ?? (typeof details.original_language === 'string' ? details.original_language.toLowerCase() : null),
       posterHash: cleanPosterPath(details.poster_path),
       collectionId,
       releases,

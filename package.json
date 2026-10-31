@@ -9,9 +9,8 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "node scripts/generate-icons.js && vite build",
+    "build": "vite build",
     "test": "node --test",
-    "icons": "node scripts/generate-icons.js",
     "build:data": "node scripts/build-catalog.js",
     "validate": "node scripts/validate.js",
     "validate:data": "node scripts/validate.js",

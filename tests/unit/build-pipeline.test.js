@@ -174,3 +174,35 @@ test('an exhausted OMDb budget does not replace the catalog with an empty build'
     await rm(tempDir, { recursive: true, force: true });
   }
 });
+
+test('Hindi originals are excluded before OMDb is called, even when cached', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-hindi-'));
+  try {
+    const providers = createFixtureProviders();
+    const baseTmdb = providers.tmdb.getMovieByImdbId.bind(providers.tmdb);
+    providers.tmdb.getMovieByImdbId = async (imdbId) => {
+      const result = await baseTmdb(imdbId);
+      return imdbId === 'tt0000020' ? { ...result, originalLanguage: 'hi' } : { ...result, originalLanguage: 'en' };
+    };
+    const omdbCalls = [];
+    const baseOmdb = providers.omdb.getMovieByImdbId.bind(providers.omdb);
+    providers.omdb.getMovieByImdbId = async (imdbId) => { omdbCalls.push(imdbId); return baseOmdb(imdbId); };
+    const options = {
+      providers, now, cacheDir: path.join(tempDir, 'cache'), dataDir: path.join(tempDir, 'data'),
+      overrides: { sequel: {}, exclude: new Set() }, publish: false, logger: { log() {}, error() {} },
+    };
+    const report = await runBuild(options);
+    assert.deepEqual([...decode(report.artifacts.catalogBytes).ids].sort((a, b) => a - b), [10]);
+    assert.equal(report.excludedLanguage, 1);
+    assert.equal(omdbCalls.includes('tt0000020'), false);
+
+    // Second run: the cached language is enough, no provider call for the Hindi film.
+    const tmdbCallsBefore = providers.tmdb.stats.calls;
+    const second = await runBuild(options);
+    assert.equal(second.excludedLanguage, 1);
+    assert.deepEqual([...decode(second.artifacts.catalogBytes).ids], [10]);
+    assert.equal(providers.tmdb.stats.calls - tmdbCallsBefore <= 1, true);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});

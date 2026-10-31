@@ -74,7 +74,7 @@ TMDB_TOKEN=... OMDB_KEY=... npm run build:data -- --max-omdb=1000 --max-tmdb=200
 npm run validate
 ```
 
-`npm run build` gera os ícones PNG geométricos próprios e o `manifest.webmanifest` por `scripts/generate-icons.js`, depois executa `vite build`. Não há scripts inline no HTML produzido. `npm run measure:worker` executa a medição sintética de 30 mil registros descrita em `docs/PERFORMANCE.md`.
+`npm run build` executa `vite build`. Os ícones (`public/favicon.svg` e os PNGs em `public/` e `public/icons/`, filme 8mm em estilo "adolescente") ficam versionados no repositório e não são regenerados no build. Não há scripts inline no HTML produzido. `npm run measure:worker` executa a medição sintética de 30 mil registros descrita em `docs/PERFORMANCE.md`.
 
 ### Dados, cache e backfill inicial
 

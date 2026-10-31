@@ -94,8 +94,7 @@ export function createImdbDatasetsProvider({ fetchImpl = globalThis.fetch, urls 
       for await (const row of readGzipTsv(stream)) {
         if (row.titleType !== 'movie' || row.isAdult !== '0') continue;
         const year = Number(row.startYear);
-        // Older films stay in: the year slider's "≤1975" bucket and the default
-        // "all years" view must include them.
+        // Films older than MIN_CATALOG_YEAR (1965) are never fetched nor listed.
         if (!Number.isInteger(year) || year < MIN_CATALOG_YEAR || year > currentYear) continue;
         const ratingData = ratingsById.get(row.tconst);
         if (!ratingData) continue;

@@ -21,7 +21,7 @@ test('Cloudflare headers enforce same-origin scripts/styles and override wildcar
   assert.match(headers, /\/sw\.js\s+Cache-Control: no-cache/);
 });
 
-test('web app manifest refers to generated same-origin PNG icons with correct dimensions', async () => {
+test('web app manifest refers to same-origin PNG icons with correct dimensions', async () => {
   const manifest = JSON.parse(await read('public/manifest.webmanifest'));
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.scope, '/');
@@ -39,6 +39,7 @@ test('source HTML has no inline script or style and links the manifest and exter
   const html = await read('index.html');
   assert.doesNotMatch(html, /<script\b(?![^>]*\bsrc\s*=)[^>]*>/i);
   assert.doesNotMatch(html, /<style\b|\sstyle\s*=/i);
+  assert.match(html, /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\/favicon\.svg"/);
   assert.match(html, /<link\s+rel="manifest"\s+href="\/manifest\.webmanifest"/);
   assert.match(html, /<link\s+rel="stylesheet"\s+href="\/src\/styles\/index\.css"/);
 });
