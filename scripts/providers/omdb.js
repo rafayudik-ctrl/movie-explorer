@@ -55,7 +55,10 @@ export function createOmdbProvider({
         rated: nullableValue(data.Rated),
       };
     } catch (error) {
-      if (error.status === 429) {
+      // OMDb answers HTTP 401 "Request limit reached!" when the daily quota is
+      // spent; a 401 with any other body is a genuinely invalid key.
+      const quotaExhausted = error.status === 401 && /limit reached/i.test(error.body ?? '');
+      if (error.status === 429 || quotaExhausted) {
         // A final 429 is a graceful provider throttle, not a data/provider failure.
         client.stats.failures = Math.max(0, client.stats.failures - 1);
         if (client.stats.errors.length) client.stats.errors.pop();

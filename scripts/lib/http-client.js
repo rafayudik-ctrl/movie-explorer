@@ -13,8 +13,9 @@ function redactSecrets(message) {
 }
 
 export class HttpStatusError extends Error {
-  constructor(provider, status, url, retryAfter = null) {
+  constructor(provider, status, url, retryAfter = null, body = '') {
     super(`${provider} request failed with HTTP ${status}: ${redactSecrets(url)}`);
+    this.body = body;
     this.name = 'HttpStatusError';
     this.provider = provider;
     this.status = status;
@@ -45,6 +46,14 @@ function retryDelay(error, attempt, baseDelayMs, maxDelayMs) {
     if (Number.isFinite(date)) return Math.max(0, date - Date.now());
   }
   return Math.min(maxDelayMs, baseDelayMs * (2 ** attempt));
+}
+
+async function readErrorBody(response) {
+  try {
+    return (await response.text()).slice(0, 300);
+  } catch {
+    return '';
+  }
 }
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -94,13 +103,11 @@ export function createHttpClient({
             signal: controller.signal,
           });
           if (response.status === 429 || response.status >= 500) {
-            const statusError = new HttpStatusError(provider, response.status, url, response.headers.get('retry-after'));
-            try { await response.body?.cancel(); } catch { /* release the response connection */ }
+            const statusError = new HttpStatusError(provider, response.status, url, response.headers.get('retry-after'), await readErrorBody(response));
             throw statusError;
           }
           if (!response.ok) {
-            const statusError = new HttpStatusError(provider, response.status, url);
-            try { await response.body?.cancel(); } catch { /* release the response connection */ }
+            const statusError = new HttpStatusError(provider, response.status, url, null, await readErrorBody(response));
             throw statusError;
           }
           responseReceived = true;
