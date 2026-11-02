@@ -14,12 +14,12 @@ function labelForRange(value, type) {
  * `root` (sidebar) holds the genres; `topRoot` (below the movie count) holds
  * year, preferences, age rating and the clear button.
  */
-export function createFiltersPanel(root, store, { topRoot, windowRef = globalThis.window } = {}) {
+export function createFiltersPanel(root, store, { topRoot, onGenreChange = null, windowRef = globalThis.window } = {}) {
   if (!root || !topRoot || !store) throw new TypeError('Filters panel requires a sidebar root, a top root and a store.');
   const roots = [root, topRoot];
   const find = (selector) => topRoot.querySelector(selector) ?? root.querySelector(selector);
   const genreButtons = GENRE_NAMES.map((genre) => (
-    `<button class="genre-chip" type="button" data-genre="${genre}" aria-pressed="false">${getGenreLabelPtBr(genre)}</button>`
+    `<button class="genre-chip" type="button" data-genre="${genre}" data-state="off" aria-pressed="false">${getGenreLabelPtBr(genre)}</button>`
   )).join('');
   const yearMax = currentYear();
 
@@ -28,7 +28,7 @@ export function createFiltersPanel(root, store, { topRoot, windowRef = globalThi
       <summary class="filters-summary">Gêneros</summary>
       <div class="filters-panel">
         <fieldset class="filter-group filter-group--genres">
-          <legend>Gêneros <span class="filter-hint">(qualquer selecionado)</span></legend>
+          <legend>Gêneros <span class="filter-hint">(clique: incluir · 2 cliques: excluir · 3: limpar)</span></legend>
           <div class="genre-chips">${genreButtons}</div>
         </fieldset>
       </div>
@@ -62,6 +62,12 @@ export function createFiltersPanel(root, store, { topRoot, windowRef = globalThi
             <span>Anti-comédia</span>
           </label>
           <p class="filter-explanation" data-anti-comedy-note hidden>Desativada enquanto Comédia estiver selecionada.</p>
+          <label class="switch-row" for="filter-anti-animation">
+            <input id="filter-anti-animation" type="checkbox" data-filter="antiAnimation" checked />
+            <span class="switch-control" aria-hidden="true"></span>
+            <span>Anti-animação</span>
+          </label>
+          <p class="filter-explanation" data-anti-animation-note hidden>Desativada enquanto Animação estiver selecionada.</p>
         </fieldset>
 
         <fieldset class="filter-group">
@@ -93,11 +99,24 @@ export function createFiltersPanel(root, store, { topRoot, windowRef = globalThi
   function onClick(event) {
     const genreButton = event.target.closest?.('[data-genre]');
     if (genreButton && root.contains(genreButton)) {
+      // 1 click: include · 2 clicks: exclude (STOP red) · 3 clicks: back to off.
       const genre = genreButton.dataset.genre;
-      const selected = new Set(store.get().genres);
-      if (selected.has(genre)) selected.delete(genre);
-      else selected.add(genre);
-      update({ genres: GENRE_NAMES.filter((name) => selected.has(name)) });
+      const current = store.get();
+      const included = new Set(current.genres);
+      const excluded = new Set(current.excludedGenres ?? []);
+      if (included.has(genre)) {
+        included.delete(genre);
+        excluded.add(genre);
+      } else if (excluded.has(genre)) {
+        excluded.delete(genre);
+      } else {
+        included.add(genre);
+      }
+      update({
+        genres: GENRE_NAMES.filter((name) => included.has(name)),
+        excludedGenres: GENRE_NAMES.filter((name) => excluded.has(name)),
+      });
+      onGenreChange?.();
       return;
     }
     if (event.target.closest?.('[data-clear-filters]')) {
@@ -111,6 +130,8 @@ export function createFiltersPanel(root, store, { topRoot, windowRef = globalThi
       update({ sequels: target.checked });
     } else if (target.matches?.('[data-filter="antiComedy"]')) {
       update({ antiComedy: target.checked });
+    } else if (target.matches?.('[data-filter="antiAnimation"]')) {
+      update({ antiAnimation: target.checked });
     } else if (target.matches?.('[data-age]')) {
       const age = { ...store.get().age, [target.dataset.age]: target.checked };
       update({ age });
@@ -134,19 +155,30 @@ export function createFiltersPanel(root, store, { topRoot, windowRef = globalThi
 
   function render(state) {
     for (const button of root.querySelectorAll('[data-genre]')) {
-      const selected = state.genres.includes(button.dataset.genre);
-      button.setAttribute('aria-pressed', String(selected));
+      const genre = button.dataset.genre;
+      const selected = state.genres.includes(genre);
+      const excluded = (state.excludedGenres ?? []).includes(genre);
+      button.setAttribute('aria-pressed', excluded ? 'mixed' : String(selected));
+      button.dataset.state = excluded ? 'exclude' : selected ? 'include' : 'off';
       button.classList.toggle('is-selected', selected);
+      button.classList.toggle('is-excluded', excluded);
+      const label = getGenreLabelPtBr(genre);
+      button.setAttribute('aria-label', excluded ? `${label}: excluído` : selected ? `${label}: incluído` : label);
     }
     const sequels = find('[data-filter="sequels"]');
-    const antiComedy = find('[data-filter="antiComedy"]');
     sequels.checked = state.sequels;
-    antiComedy.checked = state.antiComedy;
-    const antiComedyDisabled = state.genres.includes('Comedy');
-    antiComedy.disabled = antiComedyDisabled;
-    antiComedy.setAttribute('aria-disabled', String(antiComedyDisabled));
-    antiComedy.closest('.switch-row')?.classList.toggle('is-disabled', antiComedyDisabled);
-    find('[data-anti-comedy-note]').hidden = !antiComedyDisabled;
+    for (const [selector, noteSelector, value, genre] of [
+      ['[data-filter="antiComedy"]', '[data-anti-comedy-note]', state.antiComedy, 'Comedy'],
+      ['[data-filter="antiAnimation"]', '[data-anti-animation-note]', state.antiAnimation, 'Animation'],
+    ]) {
+      const input = find(selector);
+      input.checked = value;
+      const disabled = state.genres.includes(genre);
+      input.disabled = disabled;
+      input.setAttribute('aria-disabled', String(disabled));
+      input.closest('.switch-row')?.classList.toggle('is-disabled', disabled);
+      find(noteSelector).hidden = !disabled;
+    }
     for (const group of ['free', 'teen', 'adult']) {
       find(`[data-age="${group}"]`).checked = state.age[group];
     }

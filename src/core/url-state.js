@@ -1,7 +1,7 @@
 import { CLIENT_CONFIG, GENRE_NAMES, MIN_RELEASE_YEAR } from '../config/app.config.js';
 import { createDefaultFilterState, normalizeFilterState } from '../domain/filters/engine.js';
 
-const KNOWN_KEYS = Object.freeze(['g', 's', 'c', 'y', 'a', 'q']);
+const KNOWN_KEYS = Object.freeze(['g', 'x', 's', 'c', 'n', 'y', 'a', 'q']);
 const MAX_YEAR = () => new Date().getFullYear();
 
 function singleValue(params, key) {
@@ -24,8 +24,14 @@ export function validateFilterState(input) {
     && input.genres.every((genre) => typeof genre === 'string' && GENRE_NAMES.includes(genre))) {
     safe.genres = [...new Set(input.genres)];
   }
+  if (Array.isArray(input.excludedGenres)
+    && input.excludedGenres.length <= GENRE_NAMES.length
+    && input.excludedGenres.every((genre) => typeof genre === 'string' && GENRE_NAMES.includes(genre))) {
+    safe.excludedGenres = [...new Set(input.excludedGenres)].filter((genre) => !safe.genres.includes(genre));
+  }
   if (typeof input.sequels === 'boolean') safe.sequels = input.sequels;
   if (typeof input.antiComedy === 'boolean') safe.antiComedy = input.antiComedy;
+  if (typeof input.antiAnimation === 'boolean') safe.antiAnimation = input.antiAnimation;
   if (input.year && typeof input.year === 'object' && !Array.isArray(input.year)
     && validYear(input.year.min)
     && (input.year.max === null || validYear(input.year.max))
@@ -47,8 +53,13 @@ export function serializeFilterState(input) {
     const indexes = state.genres.map((genre) => GENRE_NAMES.indexOf(genre)).sort((a, b) => a - b);
     params.set('g', indexes.join('.'));
   }
+  if (state.excludedGenres.length) {
+    const indexes = state.excludedGenres.map((genre) => GENRE_NAMES.indexOf(genre)).sort((a, b) => a - b);
+    params.set('x', indexes.join('.'));
+  }
   if (state.sequels) params.set('s', '1');
   if (!state.antiComedy) params.set('c', '0');
+  if (!state.antiAnimation) params.set('n', '0');
   if (state.year.min !== MIN_RELEASE_YEAR || state.year.max !== null) {
     params.set('y', `${state.year.min}-${state.year.max ?? ''}`);
   }
@@ -78,6 +89,15 @@ export function parseFilterState(search) {
         && new Set(indexes).size === indexes.length) {
         result.genres = indexes.map((index) => GENRE_NAMES[index]);
       }
+    } else if (key === 'x') {
+      if (value === '' || value.length > GENRE_NAMES.length * 3) continue;
+      const indexes = value.split('.').map((part) => (/^\d{1,2}$/.test(part) ? Number(part) : -1));
+      if (indexes.every((index) => index >= 0 && index < GENRE_NAMES.length)
+        && new Set(indexes).size === indexes.length) {
+        result.excludedGenres = indexes.map((index) => GENRE_NAMES[index]);
+      }
+    } else if (key === 'n') {
+      if (value === '0' || value === '1') result.antiAnimation = value === '1';
     } else if (key === 's') {
       if (value === '0' || value === '1') result.sequels = value === '1';
     } else if (key === 'c') {
@@ -100,6 +120,7 @@ export function parseFilterState(search) {
       result.search = value;
     }
   }
+  result.excludedGenres = result.excludedGenres.filter((genre) => !result.genres.includes(genre));
   return normalizeFilterState(result);
 }
 

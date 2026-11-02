@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filterIndices, createDefaultFilterState, compileFilters } from '../../src/domain/filters/engine.js';
 import { buildTitleIndex } from '../../src/shared/title-index.js';
+import { genresToMask } from '../../src/domain/genres.js';
 import { makeClientCatalog, makeLargeClientCatalog } from '../fixtures/client-catalog.js';
 
 function makeState(overrides = {}) {
@@ -122,7 +123,7 @@ test('filter compilation sorts active predicates from cheaper to more expensive'
     year: { min: 1980, max: 2024 },
     age: { free: false, teen: true, adult: true },
   }), { ...columns, normalizedTitles: '', normalizedTitleOffsets: new Uint32Array(columns.count + 1) });
-  assert.deepEqual(compiled.map((entry) => entry.id), ['genres', 'age', 'year', 'search']);
+  assert.deepEqual(compiled.map((entry) => entry.id), ['genres', 'antiAnimation', 'age', 'year', 'search']);
 });
 
 test('30,000-record catalog filtering reports elapsed time without a brittle threshold', async () => {
@@ -137,4 +138,26 @@ test('30,000-record catalog filtering reports elapsed time without a brittle thr
   assert.ok(result instanceof Uint32Array);
   assert.ok(result.length > 0);
   for (let index = 1; index < result.length; index += 1) assert.ok(result[index] > result[index - 1]);
+});
+
+test('anti-animation hides Animation unless Animation is selected', async () => {
+  const { columns } = makeClientCatalog();
+  columns.genres[4] |= genresToMask(['Animation']);
+  const on = await run(columns, { antiAnimation: true });
+  assert.deepEqual([...on], [0, 1, 2, 3, 5]);
+  const off = await run(columns, { antiAnimation: false });
+  assert.deepEqual([...off], [0, 1, 2, 3, 4, 5]);
+  const selected = await run(columns, { antiAnimation: true, genres: ['Animation'] });
+  assert.deepEqual([...selected], [4]);
+  assert.equal(createDefaultFilterState().antiAnimation, true);
+});
+
+test('excluded genres hide every movie that has any of them', async () => {
+  const { columns } = makeClientCatalog();
+  const result = await run(columns, { excludedGenres: ['Drama', 'Comedy'] });
+  assert.deepEqual([...result], [4, 5]);
+  // A genre that is also selected is never excluded.
+  const both = await run(columns, { genres: ['Drama'], excludedGenres: ['Drama'] });
+  assert.deepEqual([...both], [0, 3]);
+  assert.deepEqual([...(await run(columns, { excludedGenres: [] }))], [0, 1, 2, 3, 4, 5]);
 });

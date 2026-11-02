@@ -1,5 +1,5 @@
-import { CATALOG_BINARY } from '../../config/app.config.js';
-import { borderTierClassFromFlags } from './flags.js';
+import { CATALOG_BINARY, TITLE_TOOLTIP_DELAY_MS } from '../../config/app.config.js';
+import { BORDER_CLASSES, borderTierClassFromFlags } from './flags.js';
 import { computeGridGeometry } from './geometry.js';
 import { LruCache } from './lru-cache.js';
 import { createRuntimeStyleRules } from '../../utils/runtime-style-rules.js';
@@ -190,7 +190,7 @@ export function createMovieGrid(root, {
     clearPoster(node);
     node.article.removeAttribute('data-index');
     node.article.removeAttribute('aria-posinset');
-    node.article.classList.remove('tier-1', 'tier-2', 'tier-3');
+    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open');
     node.article.hidden = true;
     node.index = -1;
   }
@@ -251,7 +251,7 @@ export function createMovieGrid(root, {
     }
     const flags = cardColumns.flags[catalogIndex];
     const tierClass = borderTierClassFromFlags(flags);
-    node.article.classList.remove('tier-1', 'tier-2', 'tier-3');
+    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open');
     if (tierClass) node.article.classList.add(tierClass);
 
     const column = (resultPosition % geometry.columns);
@@ -391,7 +391,39 @@ export function createMovieGrid(root, {
     renderWaiters.clear();
   }
 
-  function onScroll() { scheduleRender(); }
+  // Full-title tooltip: after the pointer rests on a truncated title for 2 s the
+  // card expands the title in place (pure CSS class, no inline styles).
+  let tipTimer = null;
+  let tipCard = null;
+  function closeTip() {
+    if (tipTimer !== null) clearTimeout(tipTimer);
+    tipTimer = null;
+    tipCard?.classList.remove('is-tip-open');
+    tipCard = null;
+  }
+  function onTitleOver(event) {
+    const title = event.target?.closest?.('.movie-card__title');
+    if (!title || !root.contains(title) || title === tipCard?.querySelector?.('.movie-card__title')) return;
+    closeTip();
+    const card = title.closest('.movie-card');
+    tipTimer = setTimeout(() => {
+      tipTimer = null;
+      if (destroyed || !card || card.hidden) return;
+      if (title.scrollHeight <= title.clientHeight + 1 && title.scrollWidth <= title.clientWidth + 1) return;
+      card.classList.add('is-tip-open');
+      tipCard = card;
+    }, TITLE_TOOLTIP_DELAY_MS);
+  }
+  function onTitleOut(event) {
+    const title = event.target?.closest?.('.movie-card__title');
+    if (!title) return;
+    if (event.relatedTarget && title.contains(event.relatedTarget)) return;
+    closeTip();
+  }
+  root.addEventListener('mouseover', onTitleOver);
+  root.addEventListener('mouseout', onTitleOut);
+
+  function onScroll() { closeTip(); scheduleRender(); }
   function onResize() { scheduleRender(); }
 
   windowRef?.addEventListener?.('scroll', onScroll, { passive: true });
@@ -437,6 +469,9 @@ export function createMovieGrid(root, {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    closeTip();
+    root.removeEventListener('mouseover', onTitleOver);
+    root.removeEventListener('mouseout', onTitleOut);
     windowRef?.removeEventListener?.('scroll', onScroll);
     windowRef?.removeEventListener?.('resize', onResize);
     resizeObserver?.disconnect();

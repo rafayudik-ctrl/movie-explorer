@@ -63,6 +63,17 @@
   background: var(--color-surface-soft);
 }
 
+.genre-chip.is-excluded {
+  border-color: #ffffff;
+  background: var(--color-stop);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.genre-chip.is-excluded:hover {
+  background: #b71c1c;
+}
+
 .genre-chip[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: #25405a;

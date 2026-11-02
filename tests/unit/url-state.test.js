@@ -101,3 +101,18 @@ test('initial URL state is persisted to localStorage during hydration', () => {
   urlState.destroy();
   store.destroy();
 });
+
+test('excluded genres and anti-animation round-trip through the URL and stay valid', () => {
+  const state = { ...createDefaultFilterState(), genres: ['Drama'], excludedGenres: ['Horror', 'Comedy'], antiAnimation: false };
+  const query = serializeFilterState(state);
+  const parsed = parseFilterState(`?${query}`);
+  assert.deepEqual(parsed.genres, ['Drama']);
+  assert.deepEqual([...parsed.excludedGenres].sort(), ['Comedy', 'Horror']);
+  assert.equal(parsed.antiAnimation, false);
+  assert.equal(parseFilterState('?x=../__proto__').excludedGenres.length, 0);
+  assert.equal(createDefaultFilterState().antiAnimation, true);
+  assert.equal(serializeFilterState(createDefaultFilterState()), '');
+  // A genre cannot be both included and excluded.
+  const overlap = validateFilterState({ genres: ['Drama'], excludedGenres: ['Drama', 'Horror'] });
+  assert.deepEqual(overlap.excludedGenres, ['Horror']);
+});

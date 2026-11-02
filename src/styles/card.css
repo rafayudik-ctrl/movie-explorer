@@ -68,6 +68,7 @@
 }
 
 .movie-card__body {
+  position: relative;
   display: grid;
   min-height: 0;
   flex: 1 1 auto;
@@ -88,6 +89,24 @@
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Shown after 2 s of hover on a truncated title (class set by the grid). */
+.movie-card.is-tip-open .movie-card__title {
+  position: absolute;
+  z-index: 4;
+  top: 0.3rem;
+  right: 0.35rem;
+  left: 0.35rem;
+  display: block;
+  max-height: calc(var(--movie-card-height) * 0.5);
+  min-height: 0;
+  padding: 0.4rem 0.45rem;
+  overflow: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 55%);
 }
 
 .movie-card__year {
@@ -128,7 +147,8 @@
 
 .movie-card.tier-1::before,
 .movie-card.tier-2::before,
-.movie-card.tier-3::before {
+.movie-card.tier-3::before,
+.movie-card.tier-popular::before {
   position: absolute;
   z-index: 2;
   inset: 0;
@@ -148,6 +168,10 @@
 
 .movie-card.tier-3::before {
   border-color: var(--color-golden);
+}
+
+.movie-card.tier-popular::before {
+  border-color: var(--color-sanguine);
 }
 
 .catalog-skeleton-grid {

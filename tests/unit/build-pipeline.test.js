@@ -44,7 +44,7 @@ test('fixture pipeline filters, enriches, publishes, and validates sorted output
     assert.deepEqual([...decoded.votes], [30_000, 12_000]);
     // Complete TMDB collection data outranks an explicit override; absent
     // collection data falls through to the override before title heuristics.
-    assert.deepEqual([...decoded.flags], [19, 14]);
+    assert.deepEqual([...decoded.flags], [19, 14 | 32]);
     assert.equal(artifacts.manifest.topPopularIds.includes(20), true);
     assert.equal(artifacts.manifest.count, 2);
     assert.equal(report.sizes.catalog.raw > 0, true);

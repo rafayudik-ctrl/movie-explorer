@@ -150,10 +150,19 @@
     padding: 1.5rem;
   }
 
-  /* No sticky/inner-scroll sidebar: TV browsers (Fire TV Silk) cannot scroll a
-     nested container with the D-pad, so the sidebar flows with the page. */
+  /* The genres menu follows the page scroll, but only on screens tall enough to
+     show it whole: there is no inner scroll (TV browsers such as Fire TV Silk
+     cannot scroll nested containers with the D-pad), so on shorter screens it
+     simply flows with the page. */
 
   .site-footer {
     padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 760px) and (min-height: 820px) {
+  .filters-aside {
+    position: sticky;
+    top: 1rem;
   }
 }

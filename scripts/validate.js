@@ -82,6 +82,7 @@ function assertManifestShape(manifest) {
         golden: BORDER_CODES.golden,
       },
       sequelBit: Math.log2(FLAG_LAYOUT.sequelMask),
+      popularBit: Math.log2(FLAG_LAYOUT.popularMask),
       ageGroupShift: FLAG_LAYOUT.ageGroupShift,
       ageGroups: FLAG_LAYOUT.ageGroupCodes,
     },
@@ -141,7 +142,7 @@ export async function validateArtifacts(artifacts, { enforceSize = true } = {}) 
     if ((decoded.genres[index] & ~maxGenreMask) !== 0) throw new Error(`Unknown genre bits at index ${index}.`);
 
     const flags = decoded.flags[index];
-    if ((flags & 0b1110_0000) !== 0) throw new Error(`Reserved flag bits are set at index ${index}.`);
+    if ((flags & 0b1100_0000) !== 0) throw new Error(`Reserved flag bits are set at index ${index}.`);
     const border = flags & FLAG_LAYOUT.borderMask;
     const ageCode = (flags & FLAG_LAYOUT.ageGroupMask) >> FLAG_LAYOUT.ageGroupShift;
     if (border > BORDER_CODES.golden || ageCode > FLAG_LAYOUT.ageGroupCodes.adult) {

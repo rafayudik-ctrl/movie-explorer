@@ -5,6 +5,8 @@
 
 export const ALWAYS_SHOW_VOTES = 25_000;
 export const TOP_N_POPULAR = 100;
+/** Hover time on a truncated movie title before the full title is shown. */
+export const TITLE_TOOLTIP_DELAY_MS = 2_000;
 export const CANDIDATE_MIN_VOTES = 3_000;
 /** Oldest release year of the catalog: older films are never fetched nor listed. Also the slider's lower end. */
 export const MIN_CATALOG_YEAR = 1_965;
@@ -12,9 +14,14 @@ export const MIN_CATALOG_YEAR = 1_965;
 export const MIN_RELEASE_YEAR = MIN_CATALOG_YEAR;
 /**
  * TMDB original languages that are never listed. Not user-controllable: the
- * pipeline neither enriches nor publishes these films (hi = Hindi).
+ * pipeline neither enriches nor publishes these films. All the languages of
+ * India (hi Hindi, ta Tamil, te Telugu, kn Kannada, ml Malayalam, bn Bengali,
+ * mr Marathi, pa Punjabi, gu Gujarati, or Odia, as Assamese, ur Urdu,
+ * bh Bhojpuri, ne Nepali, sa Sanskrit, si Sinhala).
  */
-export const EXCLUDED_ORIGINAL_LANGUAGES = Object.freeze(['hi']);
+export const EXCLUDED_ORIGINAL_LANGUAGES = Object.freeze([
+  'hi', 'ta', 'te', 'kn', 'ml', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur', 'bh', 'ne', 'sa', 'si',
+]);
 /** Version of the TMDB data stored in the enrichment cache; older entries are fetched again. */
 export const TMDB_CACHE_SCHEMA = 3;
 
@@ -89,6 +96,8 @@ export const FLAG_LAYOUT = Object.freeze({
   sequelMask: 0b00000100,
   ageGroupShift: 3,
   ageGroupMask: 0b00011000,
+  /** Film is in the TMDB "most popular" top 100 of the last build: sanguine red border. */
+  popularMask: 0b00100000,
   ageGroupCodes: Object.freeze({
     free: 0,
     teen: 1,
@@ -176,8 +185,10 @@ export const DEFAULT_FILTERS = Object.freeze({
 /** Browser filter defaults; kept separate from the existing pipeline contract. */
 export const CLIENT_DEFAULT_FILTERS = Object.freeze({
   genres: Object.freeze([]),
+  excludedGenres: Object.freeze([]),
   sequels: false,
   antiComedy: true,
+  antiAnimation: true,
   year: Object.freeze({
     min: MIN_RELEASE_YEAR,
     max: null,
@@ -220,7 +231,7 @@ export const CLIENT_CONFIG = Object.freeze({
   filterYieldEvery: 2_048,
   postersIdleTimeoutMs: 1_200,
   urlStateStorageKey: 'ahme.filters.v1',
-  filterCosts: Object.freeze({ genres: 10, antiComedy: 15, sequels: 20, age: 25, year: 30, search: 100 }),
+  filterCosts: Object.freeze({ genres: 10, genresExcluded: 11, antiComedy: 15, antiAnimation: 16, sequels: 20, age: 25, year: 30, search: 100 }),
 });
 
 /** Static hosting transfer budgets measured in compressed bytes. */

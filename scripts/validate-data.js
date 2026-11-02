@@ -89,6 +89,7 @@ async function main() {
         golden: BORDER_CODES.golden,
       },
       sequelBit: Math.log2(FLAG_LAYOUT.sequelMask),
+      popularBit: Math.log2(FLAG_LAYOUT.popularMask),
       ageGroupShift: FLAG_LAYOUT.ageGroupShift,
       ageGroups: FLAG_LAYOUT.ageGroupCodes,
     },

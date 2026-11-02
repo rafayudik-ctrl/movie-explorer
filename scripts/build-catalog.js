@@ -171,6 +171,7 @@ function createArtifacts(movies, topPopularIds, generatedAt = new Date()) {
           golden: BORDER_CODES.golden,
         },
         sequelBit: Math.log2(FLAG_LAYOUT.sequelMask),
+        popularBit: Math.log2(FLAG_LAYOUT.popularMask),
         ageGroupShift: FLAG_LAYOUT.ageGroupShift,
         ageGroups: FLAG_LAYOUT.ageGroupCodes,
       },
@@ -402,7 +403,7 @@ export async function runBuild({
     const border = getBorderTier(candidate.rating, metascore);
     const ageGroup = getAgeGroup(enrichment.rated);
     const ageCode = FLAG_LAYOUT.ageGroupCodes[ageGroup];
-    const flags = border | (sequel ? FLAG_LAYOUT.sequelMask : 0) | (ageCode << FLAG_LAYOUT.ageGroupShift);
+    const flags = border | (sequel ? FLAG_LAYOUT.sequelMask : 0) | (topPopular.has(candidate.imdbId) ? FLAG_LAYOUT.popularMask : 0) | (ageCode << FLAG_LAYOUT.ageGroupShift);
     derived.push({
       ...candidate,
       id: numericImdbId(candidate.imdbId),

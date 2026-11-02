@@ -15,6 +15,12 @@ test('border tier ignores sequel and age bits but preserves border bits', () => 
   assert.equal(borderTierClassFromFlags(0b00001101), 'tier-1');
 });
 
+test('the top-popular bit wins over the rating tier and gives the sanguine class', () => {
+  assert.equal(borderTierClassFromFlags(0b00100000), 'tier-popular');
+  assert.equal(borderTierClassFromFlags(0b00100011), 'tier-popular');
+  assert.equal(borderTierClassFromFlags(0b00000011), 'tier-3');
+});
+
 test('invalid flag values do not create a CSS class', () => {
   assert.equal(borderTierClassFromFlags(-1), '');
   assert.equal(borderTierClassFromFlags(256), '');

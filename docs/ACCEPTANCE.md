@@ -17,6 +17,10 @@ This table maps the implemented rules to the automated tests that protect them. 
 | White-gray border | Inclusive lower limits; applies until a higher tier is met; a better score never gets a lower tier | `borders.test.js`: “white-gray threshold is inclusive and applies until a higher tier is met”; “a better score never receives a lower border tier than a worse one” |
 | Films before 1965 | Never fetched nor listed | `imdb-datasets.test.js`: “IMDb provider drops films released before 1965…” |
 | Hindi films | TMDB original language `hi` is excluded without a details or OMDb call, also when cached | `tmdb.test.js`: “TMDB skips the details call and flags Hindi originals”; `build-pipeline.test.js`: “Hindi originals are excluded before OMDb is called, even when cached” |
+| Anti-animation | Default on; hides Animation unless Animation is selected | `client-filters.test.js`: “anti-animation hides Animation unless Animation is selected” |
+| Excluded genres | Movies with any excluded genre are hidden; an included genre is never excluded; URL round trip | `client-filters.test.js`: “excluded genres hide every movie that has any of them”; `url-state.test.js`: “excluded genres and anti-animation round-trip…” |
+| Popular border | Top-popular bit gives `tier-popular` and wins over rating tiers | `grid-flags.test.js`: “the top-popular bit wins over the rating tier…” |
+| Indian languages | All listed Indian original languages are excluded without a details call | `tmdb.test.js`: “every Indian-language original is excluded without a details call” |
 | Stale cache fallback | Exhausted refresh budget does not drop cached titles | `build-pipeline.test.js`: “an exhausted refresh budget keeps serving cached enrichment…” |
 | Search performance/correctness | Linear scan; same result as per-title substring test | `client-filters.test.js`: “search matches the naive per-title substring test…” |
 | Missing Metascore | No border is assigned without a Metascore | `borders.test.js`: “missing metascore and insufficient scores produce no border” |

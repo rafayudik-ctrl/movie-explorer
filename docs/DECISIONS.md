@@ -43,7 +43,7 @@
 ## Catalog years and refresh budgets
 
 - Films released before 1965 (`MIN_CATALOG_YEAR`) are never fetched nor listed; the IMDb provider drops them before any TMDB/OMDb call.
-- Films whose TMDB original language is in `EXCLUDED_ORIGINAL_LANGUAGES` (currently `hi`, Hindi) are never listed and the user has no control over it. The language comes from the TMDB `/find` result, so the details call and every OMDb call are skipped for those films; the language is cached (`originalLanguage`) and counted as `excludedLanguage` in the build report.
+- Films whose TMDB original language is in `EXCLUDED_ORIGINAL_LANGUAGES` (all languages of India: hi, ta, te, kn, ml, bn, mr, pa, gu, or, as, ur, bh, ne, sa, si) are never listed and the user has no control over it. The language comes from the TMDB `/find` result, so the details call and every OMDb call are skipped for those films; the language is cached (`originalLanguage`) and counted as `excludedLanguage` in the build report.
 - Cached TMDB data carries `tmdbSchema` (`TMDB_CACHE_SCHEMA`, now 3). Older entries are fetched again (within the TMDB budget, most-voted first) and keep being published meanwhile; a cached Hindi film only disappears once it has been refetched.
 
 ## Layout
@@ -65,3 +65,11 @@
 - A borda é renderizada diretamente dos bits 0–1 das flags; a UI não recalcula rating/Metascore.
 - O TMDB é atribuído no rodapé com seu aviso de não endosso e logo oficial servido pelo domínio oficial. A atribuição deve permanecer em uma seção de créditos.
 - O rodapé mostra a origem IMDb, mas não afirma “Used with permission” sem que exista autorização efetiva. A forma completa do crédito exigido/orientado pelo IMDb é documentada no README para aplicação depois da concessão de permissão. A atribuição não elimina as restrições de republicação/uso para bases online/offline; a publicação do catálogo requer validação jurídica/licença apropriada.
+
+## Popular border, anti-animation and genre states
+
+- Films in the TMDB "most popular" top 100 of the last build get a sanguine red border (flag bit 5, `FLAG_LAYOUT.popularMask`). It takes precedence over the golden/purple/white-gray tiers (bits 0–1 are still published and validated). The list is refreshed on every catalog build, so the border follows what is popular at that moment.
+- "Anti-animação" works like anti-comedy: on by default, hides Animation, and is disabled while Animation is selected as a genre.
+- Genre chips have three states: 1 click = include (OR semantics), 2 clicks = exclude (STOP-sign red; movies having that genre are hidden), 3 clicks = off. A genre is never included and excluded at the same time. URL parameter `x` holds excluded genres, `n=0` turns anti-animation off.
+- The movie count sits below the top filter bar. The genres column is sticky only on screens at least 820 px tall (it has no inner scroll, for TV browsers); clicking a genre scrolls back to the first row of movies if the page was scrolled past it.
+- A truncated title expands in place after 2 s of mouse hover (`TITLE_TOOLTIP_DELAY_MS`).

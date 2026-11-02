@@ -81,3 +81,14 @@ test('TMDB records the original language of other films normally', async () => {
   assert.equal(result.originalLanguage, 'en');
   assert.equal(result.posterHash, 'abc');
 });
+
+test('every Indian-language original is excluded without a details call', async () => {
+  for (const language of ['hi', 'ta', 'te', 'kn', 'ml', 'bn', 'mr', 'pa', 'gu']) {
+    const paths = [];
+    const fetchImpl = async (url) => { paths.push(new URL(url).pathname); return new Response(JSON.stringify({ movie_results: [{ id: 9, original_language: language }] })); };
+    const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5 });
+    const result = await provider.getMovieByImdbId('tt0000009');
+    assert.equal(result.originalLanguage, language);
+    assert.equal(paths.length, 1);
+  }
+});

@@ -112,7 +112,15 @@ export async function startClient({
   const loader = createCatalogLoader({ baseUrl, fetchImpl, idleWindow: windowRef });
   const store = createStore(createDefaultFilterState());
   const urlState = createUrlState(store, { windowRef });
-  const filtersPanel = createFiltersPanel(filtersRoot, store, { topRoot: filtersTop, windowRef });
+  const filtersPanel = createFiltersPanel(filtersRoot, store, {
+    topRoot: filtersTop,
+    windowRef,
+    // After a genre click, bring the first row of movies back into view.
+    onGenreChange() {
+      const top = gridRoot.getBoundingClientRect().top + (windowRef.scrollY ?? 0) - 16;
+      if ((windowRef.scrollY ?? 0) > top) windowRef.scrollTo?.(0, Math.max(0, top));
+    },
+  });
 
   let worker = null;
   let workerClient = null;

@@ -10,3 +10,7 @@
 .movie-card.tier-3 .movie-card__surface {
   border-color: #987c36;
 }
+
+.movie-card.tier-popular .movie-card__surface {
+  border-color: #7a1426;
+}
