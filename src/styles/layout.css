@@ -26,6 +26,33 @@
   line-height: 1.15;
 }
 
+.kind-tabs {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.kind-tab {
+  min-height: 2.5rem;
+  padding: 0.45rem 1.1rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.kind-tab:hover {
+  color: var(--color-text);
+}
+
+.kind-tab[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
 .search-form {
   display: flex;
   min-width: 0;

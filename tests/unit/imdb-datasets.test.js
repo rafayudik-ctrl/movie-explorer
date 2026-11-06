@@ -67,3 +67,26 @@ test('IMDb provider joins streamed datasets and filters to eligible movie candid
   assert.equal(provider.stats.calls, 2);
   assert.equal(provider.stats.failures, 0);
 });
+
+test('IMDb provider in series mode keeps tvSeries and tvMiniSeries only', async () => {
+  const tsv = (rows) => gzipSync(`${rows.map((row) => row.join('\t')).join('\n')}\n`);
+  const basics = tsv([
+    ['tconst', 'titleType', 'primaryTitle', 'originalTitle', 'isAdult', 'startYear', 'endYear', 'runtimeMinutes', 'genres'],
+    ['tt0000201', 'tvSeries', 'Show One', 'Show One', '0', '2008', '2013', '47', 'Crime,Drama'],
+    ['tt0000202', 'tvMiniSeries', 'Mini One', 'Mini One', '0', '2019', '2019', '60', 'Drama'],
+    ['tt0000203', 'movie', 'A Movie', 'A Movie', '0', '2010', '\\N', '100', 'Action'],
+    ['tt0000204', 'tvEpisode', 'An Episode', 'An Episode', '0', '2010', '\\N', '40', 'Drama'],
+    ['tt0000205', 'tvSeries', 'Too Old Show', 'Too Old Show', '0', '1960', '1970', '30', 'Comedy'],
+  ]);
+  const ratings = tsv([
+    ['tconst', 'averageRating', 'numVotes'],
+    ['tt0000201', '9.0', '900000'], ['tt0000202', '8.0', '50000'], ['tt0000203', '7.0', '50000'],
+    ['tt0000204', '7.0', '50000'], ['tt0000205', '8.0', '50000'],
+  ]);
+  const fetchImpl = async (url) => new Response(url.endsWith('basics') ? basics : ratings, { status: 200 });
+  const urls = { basics: 'https://fixture/basics', ratings: 'https://fixture/ratings' };
+  const series = await createImdbDatasetsProvider({ fetchImpl, urls, kind: 'series' }).getCandidates();
+  assert.deepEqual(series.map((item) => item.imdbId), ['tt0000201', 'tt0000202']);
+  const movies = await createImdbDatasetsProvider({ fetchImpl, urls }).getCandidates();
+  assert.deepEqual(movies.map((item) => item.imdbId), ['tt0000203']);
+});

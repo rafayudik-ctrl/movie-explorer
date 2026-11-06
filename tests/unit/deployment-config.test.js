@@ -18,6 +18,7 @@ test('Cloudflare headers enforce same-origin scripts/styles and override wildcar
   assert.match(headers, /\/assets\/\*[\s\S]*?Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/data\/\*[\s\S]*?Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/data\/manifest\.json\s+! Cache-Control\s+Cache-Control: no-cache/);
+  assert.match(headers, /\/data\/series\/manifest\.json\s+! Cache-Control\s+Cache-Control: no-cache/);
   assert.match(headers, /\/sw\.js\s+Cache-Control: no-cache/);
 });
 

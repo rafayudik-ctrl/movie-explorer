@@ -2,7 +2,7 @@ import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { createHttpClient } from '../lib/http-client.js';
-import { CANDIDATE_MIN_VOTES, DATA_PIPELINE_CONFIG, MIN_CATALOG_YEAR } from '../../src/config/app.config.js';
+import { CANDIDATE_MIN_VOTES, DATA_PIPELINE_CONFIG, getMediaKind, MIN_CATALOG_YEAR } from '../../src/config/app.config.js';
 
 const DATASET_TIMEOUT_MS = DATA_PIPELINE_CONFIG.datasetTimeoutMs;
 
@@ -50,7 +50,8 @@ export async function* readGzipTsv(readable) {
 }
 
 /** IMDb dataset provider. Candidate rows are the only retained join output. */
-export function createImdbDatasetsProvider({ fetchImpl = globalThis.fetch, urls = DATASET_URLS } = {}) {
+export function createImdbDatasetsProvider({ fetchImpl = globalThis.fetch, urls = DATASET_URLS, kind = 'movie' } = {}) {
+  const titleTypes = new Set(getMediaKind(kind).imdbTypes);
   const client = createHttpClient({
     provider: 'IMDb',
     fetchImpl,
@@ -92,9 +93,9 @@ export function createImdbDatasetsProvider({ fetchImpl = globalThis.fetch, urls 
       const stream = Readable.fromWeb(response.body);
       const currentYear = new Date().getUTCFullYear();
       for await (const row of readGzipTsv(stream)) {
-        if (row.titleType !== 'movie' || row.isAdult !== '0') continue;
+        if (!titleTypes.has(row.titleType) || row.isAdult !== '0') continue;
         const year = Number(row.startYear);
-        // Films older than MIN_CATALOG_YEAR (1965) are never fetched nor listed.
+        // Titles older than MIN_CATALOG_YEAR (1965) are never fetched nor listed.
         if (!Number.isInteger(year) || year < MIN_CATALOG_YEAR || year > currentYear) continue;
         const ratingData = ratingsById.get(row.tconst);
         if (!ratingData) continue;

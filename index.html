@@ -16,6 +16,10 @@
     <header class="site-header">
       <div class="site-header__inner">
         <h1 class="site-title">At Home Movie Explorer</h1>
+        <nav class="kind-tabs" id="kind-tabs" aria-label="Tipo de título">
+          <button class="kind-tab" type="button" data-kind="movie" aria-pressed="true">Filmes</button>
+          <button class="kind-tab" type="button" data-kind="series" aria-pressed="false">Séries</button>
+        </nav>
         <form class="search-form" id="search-form" role="search">
           <label class="sr-only" for="movie-search">Buscar filmes por título</label>
           <input

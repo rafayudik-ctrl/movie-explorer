@@ -1,4 +1,4 @@
-name: Update movie catalog
+name: Update movie and series catalogs
 
 on:
   schedule:
@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       omdb_budget:
-        description: Maximum OMDb calls in this run
+        description: Maximum OMDb calls for MOVIES in this run (the free key allows 1000/day for movies + series together)
         required: false
-        default: '1000'
+        default: '600'
+        type: string
+      omdb_budget_series:
+        description: Maximum OMDb calls for SERIES in this run
+        required: false
+        default: '400'
         type: string
       tmdb_budget:
         description: Maximum TMDB calls in this run
@@ -30,7 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      OMDB_BUDGET: ${{ inputs.omdb_budget || '1000' }}
+      OMDB_BUDGET: ${{ inputs.omdb_budget || '600' }}
+      OMDB_BUDGET_SERIES: ${{ inputs.omdb_budget_series || '400' }}
       TMDB_BUDGET: ${{ inputs.tmdb_budget || '20000' }}
     steps:
       - name: Checkout application source
@@ -62,14 +68,25 @@ jobs:
             echo "Branch data-cache does not exist yet; this run starts with an empty enrichment cache."
           fi
 
-      - name: Build catalog with provider budgets
+      - name: Build movie catalog with provider budgets
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
           OMDB_KEY: ${{ secrets.OMDB_KEY }}
-        run: npm run build:data -- --max-omdb="$OMDB_BUDGET" --max-tmdb="$TMDB_BUDGET"
+        run: npm run build:data -- --kind=movie --max-omdb="$OMDB_BUDGET" --max-tmdb="$TMDB_BUDGET"
 
-      - name: Validate generated catalog
-        run: npm run validate
+      # The series catalog must never block the movie catalog: a failed or aborted
+      # series build simply leaves the previously published series (if any).
+      - name: Build series catalog with provider budgets
+        continue-on-error: true
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          OMDB_KEY: ${{ secrets.OMDB_KEY }}
+        run: npm run build:data -- --kind=series --max-omdb="$OMDB_BUDGET_SERIES" --max-tmdb="$TMDB_BUDGET"
+
+      - name: Validate generated catalogs
+        run: |
+          npm run validate
+          if [ -f public/data/series/manifest.json ]; then npm run validate -- public/data/series; fi
 
       - name: Require explicit authorization before publishing data or cache
         env:

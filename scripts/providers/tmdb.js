@@ -1,4 +1,4 @@
-import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, EXCLUDED_ORIGINAL_LANGUAGES, TOP_N_POPULAR } from '../../src/config/app.config.js';
+import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, EXCLUDED_ORIGINAL_LANGUAGES, getMediaKind, TOP_N_POPULAR } from '../../src/config/app.config.js';
 import { createHttpClient, RequestBudgetExceededError } from '../lib/http-client.js';
 
 const API_BASE = 'https://api.themoviedb.org/3';
@@ -36,7 +36,10 @@ export function createTmdbProvider({
   fetchImpl = globalThis.fetch,
   maxCalls = DATA_PIPELINE_CONFIG.defaultTmdbBudget,
   maxConcurrent = DATA_PIPELINE_CONFIG.concurrency,
+  kind = 'movie',
 } = {}) {
+  const mediaKind = getMediaKind(kind);
+  const tmdbPath = mediaKind.tmdbPath;
   if (!token) throw new Error('TMDB_TOKEN is required in the environment to use the TMDB provider.');
   const client = createHttpClient({
     provider: 'TMDB',
@@ -51,7 +54,7 @@ export function createTmdbProvider({
     for (let page = 1; page <= DATA_PIPELINE_CONFIG.popularPages; page += 1) {
       let data;
       try {
-        data = await client.getJson(`${API_BASE}/movie/popular?page=${page}`);
+        data = await client.getJson(`${API_BASE}/${tmdbPath}/popular?page=${page}`);
       } catch (error) {
         if (error instanceof RequestBudgetExceededError) break;
         throw error;
@@ -71,7 +74,7 @@ export function createTmdbProvider({
     for (const tmdbId of tmdbIds) {
       if (imdbIds.length >= TOP_N_POPULAR || client.remainingCalls <= 0) break;
       try {
-        const external = await client.getJson(`${API_BASE}/movie/${tmdbId}/external_ids`);
+        const external = await client.getJson(`${API_BASE}/${tmdbPath}/${tmdbId}/external_ids`);
         if (typeof external.imdb_id === 'string' && /^tt\d+$/.test(external.imdb_id)) imdbIds.push(external.imdb_id);
       } catch (error) {
         if (error instanceof RequestBudgetExceededError) break;
@@ -83,12 +86,13 @@ export function createTmdbProvider({
 
   async function getMovieByImdbId(imdbId) {
     const find = await client.getJson(`${API_BASE}/find/${encodeURIComponent(imdbId)}?external_source=imdb_id`);
-    if (!Array.isArray(find.movie_results)) {
-      const message = `TMDB find response is missing movie_results for ${imdbId}.`;
+    const findResults = find[mediaKind.tmdbFindKey];
+    if (!Array.isArray(findResults)) {
+      const message = `TMDB find response is missing ${mediaKind.tmdbFindKey} for ${imdbId}.`;
       recordApplicationFailure(client.stats, message);
       throw new Error(message);
     }
-    const match = find.movie_results[0];
+    const match = findResults[0];
     if (!match || !Number.isSafeInteger(match.id)) return null;
 
     const originalLanguage = typeof match.original_language === 'string' ? match.original_language.toLowerCase() : null;
@@ -97,18 +101,20 @@ export function createTmdbProvider({
       return { tmdbId: match.id, originalLanguage, posterHash: null, collectionId: null, releases: [] };
     }
 
-    const details = await client.getJson(`${API_BASE}/movie/${match.id}?append_to_response=release_dates`);
+    const detailsQuery = mediaKind.hasCollections ? '?append_to_response=release_dates' : '';
+    const details = await client.getJson(`${API_BASE}/${tmdbPath}/${match.id}${detailsQuery}`);
     if (!Number.isSafeInteger(details.id) || details.id !== match.id) {
       const message = `TMDB movie details returned an invalid id for ${imdbId}.`;
       recordApplicationFailure(client.stats, message);
       throw new Error(message);
     }
-    const collectionId = Number.isSafeInteger(details.belongs_to_collection?.id)
+    const collectionId = mediaKind.hasCollections && Number.isSafeInteger(details.belongs_to_collection?.id)
       ? details.belongs_to_collection.id
       : null;
     const releases = summarizeReleases(details.release_dates?.results ?? []);
-    if (typeof details.release_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(details.release_date)) {
-      releases.push({ region: '', type: 0, date: details.release_date });
+    const releaseDate = details.release_date ?? details.first_air_date;
+    if (typeof releaseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
+      releases.push({ region: '', type: 0, date: releaseDate });
     }
     return {
       tmdbId: details.id,

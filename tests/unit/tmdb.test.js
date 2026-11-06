@@ -92,3 +92,32 @@ test('every Indian-language original is excluded without a details call', async 
     assert.equal(paths.length, 1);
   }
 });
+
+test('TMDB series mode uses the tv endpoints, tv_results and no collection or release_dates', async () => {
+  const paths = [];
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    paths.push(`${parsed.pathname}${parsed.search}`);
+    if (parsed.pathname === '/3/tv/popular') return new Response(JSON.stringify({ results: parsed.searchParams.get('page') === '1' ? [{ id: 7 }] : [] }));
+    if (parsed.pathname === '/3/tv/7/external_ids') return new Response(JSON.stringify({ imdb_id: 'tt0000007' }));
+    if (parsed.pathname === '/3/find/tt0000007') return new Response(JSON.stringify({ tv_results: [{ id: 7, original_language: 'en' }] }));
+    if (parsed.pathname === '/3/tv/7') return new Response(JSON.stringify({ id: 7, poster_path: '/abc.jpg', first_air_date: '2015-05-01', belongs_to_collection: { id: 5 } }));
+    throw new Error(`Unexpected fixture URL: ${url}`);
+  };
+  const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 20, kind: 'series' });
+  assert.deepEqual(await provider.getMostPopularImdbIds(), ['tt0000007']);
+  const result = await provider.getMovieByImdbId('tt0000007');
+  assert.equal(result.tmdbId, 7);
+  assert.equal(result.posterHash, 'abc');
+  assert.equal(result.collectionId, null);
+  assert.deepEqual(result.releases, [{ region: '', type: 0, date: '2015-05-01' }]);
+  assert.equal(paths.some((entry) => entry.includes('append_to_response')), false);
+  assert.equal(paths.some((entry) => entry.startsWith('/3/movie')), false);
+});
+
+test('TMDB series mode skips Indian-language originals too', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ tv_results: [{ id: 8, original_language: 'ta' }] }));
+  const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5, kind: 'series' });
+  const result = await provider.getMovieByImdbId('tt0000008');
+  assert.equal(result.originalLanguage, 'ta');
+});

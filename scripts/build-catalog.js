@@ -12,6 +12,7 @@ import {
   EXCLUDED_ORIGINAL_LANGUAGES,
   FLAG_LAYOUT,
   GENRE_NAMES,
+  getMediaKind,
   TMDB_CACHE_SCHEMA,
 } from '../src/config/app.config.js';
 import { getAgeGroup } from '../src/domain/age-groups.js';
@@ -52,9 +53,10 @@ function numericImdbId(imdbId) {
 }
 
 function parseArgs(argv) {
-  const options = { fixtures: false, maxOmdb: DATA_PIPELINE_CONFIG.defaultOmdbBudget, maxTmdb: DATA_PIPELINE_CONFIG.defaultTmdbBudget };
+  const options = { fixtures: false, kind: 'movie', maxOmdb: DATA_PIPELINE_CONFIG.defaultOmdbBudget, maxTmdb: DATA_PIPELINE_CONFIG.defaultTmdbBudget };
   for (const arg of argv) {
     if (arg === '--fixtures') options.fixtures = true;
+    else if (arg.startsWith('--kind=')) options.kind = getMediaKind(arg.slice('--kind='.length)).id;
     else if (arg.startsWith('--max-omdb=')) options.maxOmdb = parseBudget(arg.slice('--max-omdb='.length), 'max-omdb');
     else if (arg.startsWith('--max-tmdb=')) options.maxTmdb = parseBudget(arg.slice('--max-tmdb='.length), 'max-tmdb');
     else throw new Error(`Unknown argument: ${arg}`);
@@ -116,7 +118,7 @@ function makePosterBytes(movies) {
   return bytes;
 }
 
-function createArtifacts(movies, topPopularIds, generatedAt = new Date()) {
+function createArtifacts(movies, topPopularIds, generatedAt = new Date(), kind = 'movie') {
   const columns = {
     ids: new Uint32Array(movies.length),
     votes: new Uint32Array(movies.length),
@@ -151,6 +153,7 @@ function createArtifacts(movies, topPopularIds, generatedAt = new Date()) {
     .digest('hex');
   const manifest = {
     formatVersion: CATALOG_BINARY.formatVersion,
+    kind,
     version: versionHash,
     generatedAt: generatedAt.toISOString(),
     count: movies.length,
@@ -202,11 +205,12 @@ function addReportError(report, provider, error) {
 /** Injectable pipeline; fixtures and production use the same orchestration. */
 export async function runBuild({
   providers,
+  kind = 'movie',
   fixtures = false,
   maxOmdb = DATA_PIPELINE_CONFIG.defaultOmdbBudget,
   maxTmdb = DATA_PIPELINE_CONFIG.defaultTmdbBudget,
   now = new Date(),
-  dataDir = DATA_DIR,
+  dataDir = null,
   cacheDir = CACHE_DIR,
   overrides = null,
   logger = console,
@@ -215,6 +219,8 @@ export async function runBuild({
   if (!providers?.imdb || !providers?.tmdb || !providers?.omdb) {
     throw new TypeError('runBuild() requires imdb, tmdb and omdb providers.');
   }
+  const mediaKind = getMediaKind(kind);
+  const outputDir = dataDir ?? path.join(DATA_DIR, mediaKind.dataSubdir);
   const report = {
     funnel: {},
     unenriched: 0,
@@ -222,9 +228,10 @@ export async function runBuild({
     sizes: {},
     published: false,
     aborted: false,
+    kind: mediaKind.id,
   };
   const loadedOverrides = overrides ?? await readOverrides();
-  const enrichmentPath = path.join(cacheDir, 'enrichment.json');
+  const enrichmentPath = path.join(cacheDir, mediaKind.cacheFile);
   const collectionPath = path.join(cacheDir, 'collections.json');
   const enrichmentCache = await readJsonCache(enrichmentPath);
   const collectionCache = await readJsonCache(collectionPath);
@@ -237,6 +244,7 @@ export async function runBuild({
     }
   };
   const checkpointCollections = async (force = false) => {
+    if (!mediaKind.hasCollections) return;
     if (force || collectionUpdates >= DATA_PIPELINE_CONFIG.cacheFlushBatchSize) {
       await writeJsonCache(collectionPath, collectionCache);
       collectionUpdates = 0;
@@ -372,11 +380,10 @@ export async function runBuild({
   report.funnel.enriched = enriched.length;
   await checkpointEnrichment(true);
 
-  const available = [];
-  for (const item of enriched) {
-    const releases = item.enrichment.releases ?? [];
-    if (isAvailableAtHome({ releases, today: now })) available.push(item);
-  }
+  // Series have no theatrical-only window: every enriched series is available.
+  const available = mediaKind.requiresHomeAvailability
+    ? enriched.filter((item) => isAvailableAtHome({ releases: item.enrichment.releases ?? [], today: now }))
+    : enriched;
   report.funnel.availableAtHome = available.length;
 
   const visible = available.filter(({ candidate }) => isVisible(candidate, { isTopPopular: topPopular.has(candidate.imdbId) }));
@@ -385,7 +392,7 @@ export async function runBuild({
   const derived = [];
   for (const { candidate, enrichment } of visible) {
     let collection = null;
-    if (enrichment.collectionId) {
+    if (mediaKind.hasCollections && enrichment.collectionId) {
       if (!collectionCache[enrichment.collectionId]) {
         try {
           const parts = await providers.tmdb.getCollection(enrichment.collectionId);
@@ -443,11 +450,11 @@ export async function runBuild({
   }
 
   const topPopularNumericIds = [...topPopular].map((imdbId) => numericImdbId(imdbId));
-  const artifacts = createArtifacts(derived, topPopularNumericIds, now);
+  const artifacts = createArtifacts(derived, topPopularNumericIds, now, mediaKind.id);
   const validation = await validateArtifacts(artifacts, { enforceSize: true });
   report.sizes = validation.sizes;
   if (publish) {
-    await publishArtifacts(artifacts, dataDir);
+    await publishArtifacts(artifacts, outputDir);
     report.published = true;
   }
   printReport(report, providerStats, logger);
@@ -455,12 +462,12 @@ export async function runBuild({
 }
 
 export function printReport(report, providerStats = {}, logger = console) {
-  logger.log('\nAt Home Movie Explorer — build report');
+  logger.log(`\nAt Home Movie Explorer — build report (${report.kind ?? 'movie'})`);
   logger.log('Funnel:', JSON.stringify(report.funnel));
-  logger.log(`Movies without complete enrichment: ${report.unenriched}`);
-  if (report.excludedLanguage) logger.log(`Movies skipped because of an excluded original language: ${report.excludedLanguage}`);
+  logger.log(`Titles without complete enrichment: ${report.unenriched}`);
+  if (report.excludedLanguage) logger.log(`Titles skipped because of an excluded original language: ${report.excludedLanguage}`);
   if (report.staleEnrichment) {
-    logger.log(`Movies published from enrichment data older than its TTL (refresh budget exhausted or provider failed): ${report.staleEnrichment}`);
+    logger.log(`Titles published from enrichment data older than its TTL (refresh budget exhausted or provider failed): ${report.staleEnrichment}`);
   }
   logger.log('Provider stats:', JSON.stringify(providerStats));
   if (report.failureRates) logger.log('Provider failure rates:', JSON.stringify(report.failureRates));
@@ -474,9 +481,10 @@ export function printReport(report, providerStats = {}, logger = console) {
 }
 
 export async function createProductionProviders(options) {
+  const kind = options.kind ?? 'movie';
   return {
-    imdb: createImdbDatasetsProvider(),
-    tmdb: createTmdbProvider({ maxCalls: options.maxTmdb }),
+    imdb: createImdbDatasetsProvider({ kind }),
+    tmdb: createTmdbProvider({ maxCalls: options.maxTmdb, kind }),
     omdb: createOmdbProvider({ maxCalls: options.maxOmdb }),
   };
 }

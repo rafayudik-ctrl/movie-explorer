@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { validateDataDirectory } from '../../scripts/validate.js';
@@ -202,6 +202,44 @@ test('Hindi originals are excluded before OMDb is called, even when cached', asy
     assert.equal(second.excludedLanguage, 1);
     assert.deepEqual([...decode(second.artifacts.catalogBytes).ids], [10]);
     assert.equal(providers.tmdb.stats.calls - tmdbCallsBefore <= 1, true);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('series build publishes its own dataset with the same rules and skips home availability', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ahme-pipeline-series-'));
+  try {
+    const providers = createFixtureProviders();
+    let collectionCalls = 0;
+    const baseCollection = providers.tmdb.getCollection;
+    providers.tmdb.getCollection = async (id) => { collectionCalls += 1; return baseCollection(id); };
+    const baseTmdb = providers.tmdb.getMovieByImdbId.bind(providers.tmdb);
+    // A series whose "release" is in the future/out of region would fail the movie availability rule.
+    providers.tmdb.getMovieByImdbId = async (imdbId) => ({ ...(await baseTmdb(imdbId)), collectionId: 900, releases: [] });
+    const dataDir = path.join(tempDir, 'data', 'series');
+    const cacheDir = path.join(tempDir, 'cache');
+    const report = await runBuild({
+      kind: 'series', providers, now, cacheDir, dataDir,
+      overrides: { sequel: {}, exclude: new Set() }, logger: { log() {}, error() {} },
+    });
+    assert.equal(report.published, true);
+    assert.equal(report.kind, 'series');
+    assert.equal(report.artifacts.manifest.kind, 'series');
+    // Same visibility rules: the hidden sample is dropped, both visible ones stay even without releases.
+    assert.deepEqual([...decode(report.artifacts.catalogBytes).ids].sort((a, b) => a - b), [10, 20]);
+    assert.equal(collectionCalls, 0);
+    const files = await readdir(dataDir);
+    assert.equal(files.includes('manifest.json'), true);
+    const cacheFiles = await readdir(cacheDir);
+    assert.equal(cacheFiles.includes('enrichment-series.json'), true);
+    assert.equal(cacheFiles.includes('enrichment.json'), false);
+    // The movie dataset still applies the home-availability rule to the same providers.
+    const movieReport = await runBuild({
+      providers, now, cacheDir: path.join(tempDir, 'cache-movie'), dataDir: path.join(tempDir, 'data-movie'),
+      overrides: { sequel: {}, exclude: new Set() }, publish: false, logger: { log() {}, error() {} },
+    });
+    assert.equal(movieReport.funnel.availableAtHome, 0);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }

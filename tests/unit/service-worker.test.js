@@ -141,6 +141,22 @@ test('manifest uses stale-while-revalidate and notifies open pages on version ch
   assert.equal(JSON.parse(await (await cache.match(url)).text()).version, 'version-2');
 });
 
+test('the series manifest is cached next to the movie manifest and both survive trimming', async () => {
+  const movies = 'https://ahme.test/data/manifest.json';
+  const series = 'https://ahme.test/data/series/manifest.json';
+  const harness = createHarness({
+    fetchImpl: async (req) => new Response(JSON.stringify({ version: String(req.url ?? req).includes('series') ? 'series-1' : 'movies-1' })),
+  });
+  for (const url of [movies, series]) {
+    const event = harness.dispatch('fetch', { request: request(url) });
+    await event.responsePromise;
+    await event.waitUntil();
+  }
+  const cache = await harness.caches.open('ahme-manifest-v1');
+  assert.equal(JSON.parse(await (await cache.match(movies)).text()).version, 'movies-1');
+  assert.equal(JSON.parse(await (await cache.match(series)).text()).version, 'series-1');
+});
+
 test('navigation falls back to the cached index when the network fails', async () => {
   const url = 'https://ahme.test/';
   const harness = createHarness({

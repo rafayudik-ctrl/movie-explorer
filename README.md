@@ -71,6 +71,7 @@ Build de dados real:
 ```sh
 TMDB_TOKEN=... OMDB_KEY=... npm run build:data
 TMDB_TOKEN=... OMDB_KEY=... npm run build:data -- --max-omdb=1000 --max-tmdb=20000
+TMDB_TOKEN=... OMDB_KEY=... npm run build:data -- --kind=series --max-omdb=400   # catálogo de séries (public/data/series/)
 npm run validate
 ```
 
@@ -80,7 +81,7 @@ npm run validate
 
 O pipeline existente em `scripts/build-catalog.js` faz o download em streaming de `title.basics.tsv.gz` e `title.ratings.tsv.gz`, mantém candidatos `movie` não adultos, cruza TMDB e OMDb, aplica as regras da etapa 1 e grava `catalog.bin`, `titles.txt`, `posters.bin` e `manifest.json` com nomes content-addressed. O relatório lista o funil, registros sem enriquecimento, falhas por provider e tamanhos dos arquivos. Falhas acima da taxa configurada abortam a publicação, preservando o catálogo anterior.
 
-O plano gratuito do OMDb permite aproximadamente **1.000 chamadas por dia**. Cada candidato que ainda precisa de dados OMDb pode consumir uma chamada; por isso, o backfill completo inicial pode levar vários dias ou exigir um plano/chave paga. A fila começa pelos filmes com mais votos e o cache `data-cache/enrichment.json` retoma os itens já enriquecidos. `data-cache/collections.json` mantém as coleções TMDB. TTL: 7 dias para filmes com lançamento há menos de um ano e 180 dias para os mais antigos. O limite é configurável por execução com `--max-omdb=N` e `--max-tmdb=N`.
+O plano gratuito do OMDb permite aproximadamente **1.000 chamadas por dia**. Cada candidato que ainda precisa de dados OMDb pode consumir uma chamada; por isso, o backfill completo inicial pode levar vários dias ou exigir um plano/chave paga. A fila começa pelos filmes com mais votos e o cache `data-cache/enrichment.json` retoma os itens já enriquecidos. `data-cache/collections.json` mantém as coleções TMDB. TTL: 7 dias para filmes com lançamento há menos de um ano e 180 dias para os mais antigos. O limite é configurável por execução com `--max-omdb=N` e `--max-tmdb=N`. **Séries** usam o mesmo pipeline com `--kind=series` (cache `data-cache/enrichment-series.json`, saída em `public/data/series/`). A chave gratuita do OMDb é compartilhada entre filmes e séries: o workflow divide a cota em `omdb_budget` (filmes, padrão 600) e `omdb_budget_series` (séries, padrão 400); o passo das séries não bloqueia o dos filmes.
 
 O workflow `Update movie catalog` tem execução semanal e `workflow_dispatch` com os dois orçamentos. O job fica **ignorado** enquanto `DATA_PUBLICATION_AUTHORIZED` não for exatamente `true`; portanto, não consome as cotas nem persiste dados antes da autorização. Depois de regularizar a licença e habilitar a variável, faça o backfill disparando o workflow manualmente várias vezes, aumentando os orçamentos conforme a cota disponível; alternativamente, altere temporariamente o cron para diário e retorne-o ao semanal quando o cache estiver completo. O estado incremental fica no branch Git dedicado `data-cache`, não em `actions/cache` (que expira após períodos sem uso). O workflow cria esse branch no primeiro uso e só commita quando os JSONs mudam.
 

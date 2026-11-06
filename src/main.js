@@ -76,8 +76,30 @@ function copyCardData(columns) {
   });
 }
 
-function pluralizeMovies(count) {
-  return `${count.toLocaleString('pt-BR')} ${count === 1 ? 'filme' : 'filmes'}`;
+const KIND_TEXT = Object.freeze({
+  movie: Object.freeze({
+    one: 'filme', many: 'filmes', dataPath: '',
+    search: 'Buscar filmes pelo título…', searchLabel: 'Buscar filmes por título',
+    empty: 'Nenhum filme com esses filtros.', filters: 'Filtros de filmes',
+  }),
+  series: Object.freeze({
+    one: 'série', many: 'séries', dataPath: 'series/',
+    search: 'Buscar séries pelo título…', searchLabel: 'Buscar séries por título',
+    empty: 'Nenhuma série com esses filtros.', filters: 'Filtros de séries',
+  }),
+});
+
+function readKind(windowRef) {
+  try {
+    return new URLSearchParams(String(windowRef?.location?.search ?? '').replace(/^\?/, '')).get('t') === 's' ? 'series' : 'movie';
+  } catch {
+    return 'movie';
+  }
+}
+
+function pluralizeTitles(count, kind) {
+  const text = KIND_TEXT[kind];
+  return `${count.toLocaleString('pt-BR')} ${count === 1 ? text.one : text.many}`;
 }
 
 /** Browser application bootstrap. All resources have an explicit destroy path. */
@@ -104,14 +126,30 @@ export async function startClient({
   const filtersTop = documentRef.getElementById('filters-top');
   const searchForm = documentRef.getElementById('search-form');
   const searchInput = documentRef.getElementById('movie-search');
+  const kindTabs = documentRef.getElementById('kind-tabs');
 
-  for (const [name, element] of Object.entries({ countNode, errorBox, errorMessage, retryButton, skeleton, emptyState, gridRoot, filtersRoot, filtersTop, searchForm, searchInput })) {
+  for (const [name, element] of Object.entries({ kindTabs, countNode, errorBox, errorMessage, retryButton, skeleton, emptyState, gridRoot, filtersRoot, filtersTop, searchForm, searchInput })) {
     if (!element) throw new Error(`Required UI element #${name} is missing from index.html.`);
   }
 
-  const loader = createCatalogLoader({ baseUrl, fetchImpl, idleWindow: windowRef });
+  let kind = readKind(windowRef);
+  const joinBase = (selected) => `${baseUrl}${KIND_TEXT[selected].dataPath}`;
+  let loader = createCatalogLoader({ baseUrl: joinBase(kind), fetchImpl, idleWindow: windowRef });
   const store = createStore(createDefaultFilterState());
-  const urlState = createUrlState(store, { windowRef });
+  const urlState = createUrlState(store, { windowRef, getKind: () => kind });
+  const searchLabel = documentRef.querySelector('label[for="movie-search"]');
+
+  function applyKindTexts() {
+    const text = KIND_TEXT[kind];
+    searchInput.placeholder = text.search;
+    if (searchLabel) searchLabel.textContent = text.searchLabel;
+    emptyState.textContent = text.empty;
+    filtersRoot.setAttribute('aria-label', text.filters);
+    for (const button of kindTabs.querySelectorAll('[data-kind]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+    }
+  }
+  applyKindTexts();
   const filtersPanel = createFiltersPanel(filtersRoot, store, {
     topRoot: filtersTop,
     windowRef,
@@ -128,6 +166,7 @@ export async function startClient({
   let scheduler = null;
   let destroyed = false;
   let hasAttemptedLoad = false;
+  let loadToken = 0;
 
   function updateSearchValue(state) {
     if (searchInput.value !== state.search) searchInput.value = state.search;
@@ -158,7 +197,9 @@ export async function startClient({
     skeleton.hidden = true;
     gridRoot.hidden = true;
     errorBox.hidden = false;
-    errorMessage.textContent = `Não foi possível carregar o catálogo. ${error?.message ?? 'Erro desconhecido.'}`;
+    errorMessage.textContent = kind === 'series'
+      ? `Não foi possível carregar as séries. Se elas ainda não foram publicadas, rode o workflow de atualização. ${error?.message ?? ''}`.trim()
+      : `Não foi possível carregar o catálogo. ${error?.message ?? 'Erro desconhecido.'}`;
     countNode.textContent = 'Catálogo indisponível';
     consoleRef.error('Falha ao carregar At Home Movie Explorer:', error);
   }
@@ -166,7 +207,7 @@ export async function startClient({
   function updateResults(indices) {
     if (destroyed) return;
     grid.setItems(indices);
-    countNode.textContent = pluralizeMovies(indices.length);
+    countNode.textContent = pluralizeTitles(indices.length, kind);
     emptyState.hidden = indices.length !== 0;
     gridRoot.hidden = indices.length === 0;
   }
@@ -201,6 +242,8 @@ export async function startClient({
 
   async function loadCatalog({ retry = false } = {}) {
     if (destroyed) return;
+    const token = ++loadToken;
+    const stale = () => destroyed || token !== loadToken;
     setLoadingState();
     if (workerClient) {
       workerClient.destroy();
@@ -220,6 +263,7 @@ export async function startClient({
       const loaded = retry || hasAttemptedLoad
         ? await loader.retry({ signal })
         : await loader.load({ signal });
+      if (stale()) return;
       hasAttemptedLoad = true;
       const cardData = copyCardData(loaded.columns);
       worker = WorkerCtor === globalThis.Worker
@@ -231,6 +275,7 @@ export async function startClient({
         catalogBuffer: loaded.catalogBuffer,
         titlesText: loaded.titlesText,
       }, [loaded.catalogBuffer]);
+      if (stale()) { activeWorkerClient.destroy(); return; }
       loader.releaseMainThreadCopies();
 
       gridRoot.hidden = false;
@@ -248,7 +293,7 @@ export async function startClient({
       do {
         requestedState = store.get();
         firstFilter = await activeWorkerClient.request('filter', { state: requestedState });
-        if (destroyed || activeWorkerClient !== workerClient) return;
+        if (stale() || activeWorkerClient !== workerClient) return;
         // Controls remain usable while assets load. If the state changed during
         // the initial scan, repeat with the newest state before revealing results.
       } while (firstFilter.type !== 'filter:result' || store.get() !== requestedState);
@@ -262,7 +307,7 @@ export async function startClient({
         void loadPosters(loader, activeWorkerClient, grid, signal);
       }
     } catch (error) {
-      if (error?.name === 'AbortError' || destroyed) return;
+      if (error?.name === 'AbortError' || stale()) return;
       showLoadError(error);
     }
   }
@@ -271,6 +316,27 @@ export async function startClient({
     void loadCatalog({ retry: true });
   }
 
+  function switchKind(nextKind) {
+    if (destroyed || nextKind === kind || !Object.hasOwn(KIND_TEXT, nextKind)) return;
+    kind = nextKind;
+    applyKindTexts();
+    // The text search belongs to one list; the other filters are kept.
+    store.set({ ...store.get(), search: '' });
+    // Release the previous dataset (worker, grid, buffers) before loading the other one.
+    loader.destroy();
+    loader = createCatalogLoader({ baseUrl: joinBase(kind), fetchImpl, idleWindow: windowRef });
+    hasAttemptedLoad = false;
+    urlState.sync();
+    windowRef.scrollTo?.(0, 0);
+    void loadCatalog();
+  }
+
+  function onKindTabClick(event) {
+    const button = event.target?.closest?.('[data-kind]');
+    if (button && kindTabs.contains(button)) switchKind(button.dataset.kind);
+  }
+
+  kindTabs.addEventListener('click', onKindTabClick);
   searchInput.addEventListener('input', onSearchInput);
   searchForm.addEventListener('submit', onSearchSubmit);
   retryButton.addEventListener('click', onRetryClick);
@@ -287,6 +353,7 @@ export async function startClient({
     searchInput.removeEventListener('input', onSearchInput);
     searchForm.removeEventListener('submit', onSearchSubmit);
     retryButton.removeEventListener('click', onRetryClick);
+    kindTabs.removeEventListener('click', onKindTabClick);
     signal?.removeEventListener('abort', onExternalAbort);
     filtersPanel.destroy();
     grid?.destroy();
@@ -302,7 +369,7 @@ export async function startClient({
   }
 
   await loadCatalog();
-  return Object.freeze({ store, loader, get workerClient() { return workerClient; }, get grid() { return grid; }, retry: onRetryClick, destroy });
+  return Object.freeze({ store, get loader() { return loader; }, get kind() { return kind; }, switchKind, get workerClient() { return workerClient; }, get grid() { return grid; }, retry: onRetryClick, destroy });
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

@@ -73,3 +73,12 @@
 - Genre chips have three states: 1 click = include (OR semantics), 2 clicks = exclude (STOP-sign red; movies having that genre are hidden), 3 clicks = off. A genre is never included and excluded at the same time. URL parameter `x` holds excluded genres, `n=0` turns anti-animation off.
 - The movie count sits below the top filter bar. The genres column is sticky only on screens at least 820 px tall (it has no inner scroll, for TV browsers); clicking a genre scrolls back to the first row of movies if the page was scrolled past it.
 - A truncated title expands in place after 2 s of mouse hover (`TITLE_TOOLTIP_DELAY_MS`).
+
+## Series tab
+
+- Series are a second, independent dataset with the same binary format, filters (genres incl./excl., sequels, anti-comedy, anti-animation, year, age), borders (rating/Metascore tiers + red top-100 popular), hidden-visibility rules, ranking, search and poster handling. Files live in `public/data/series/` (own `manifest.json`, `kind: "series"`); the enrichment cache is `data-cache/enrichment-series.json`.
+- Sources: IMDb `tvSeries` + `tvMiniSeries` (same vote threshold, year >= 1965), TMDB `/tv` endpoints (`tv_results`, `/tv/popular` for the series top 100), OMDb for Metascore and age rating. Indian-language originals are excluded exactly as for movies.
+- Differences that follow from the nature of series: no "available at home" release check (there is no theatrical-only window) and no TMDB collections (the sequel filter uses the title heuristic and `data/overrides.json` only).
+- The client loads only the active tab: switching tabs destroys the previous worker/grid/buffers and loads the other dataset, so memory use stays at one catalog. Filters are shared between tabs, the text search is cleared on switch. The URL keeps `t=s` for series.
+- The OMDb free key (1000 calls/day) is shared: the workflow splits it into a movies budget (default 600) and a series budget (default 400). The series step has `continue-on-error`, so it never blocks the movie catalog.
+- Known consequence of keeping the movie rules unchanged: OMDb rarely returns a Metascore for series, so most series get no rating/Metascore border and the "<6000 votes without Metascore" hidden rule applies to them. The red top-100 border is unaffected.

@@ -5,6 +5,40 @@
 
 export const ALWAYS_SHOW_VOTES = 25_000;
 export const TOP_N_POPULAR = 100;
+
+/**
+ * Kinds of title the site lists. Each kind is its own static dataset (own
+ * manifest, own enrichment cache) with the same binary format, filters, borders
+ * and hidden rules; only the sources differ.
+ */
+export const MEDIA_KINDS = Object.freeze({
+  movie: Object.freeze({
+    id: 'movie',
+    imdbTypes: Object.freeze(['movie']),
+    tmdbPath: 'movie',
+    tmdbFindKey: 'movie_results',
+    dataSubdir: '',
+    cacheFile: 'enrichment.json',
+    hasCollections: true,
+    requiresHomeAvailability: true,
+  }),
+  series: Object.freeze({
+    id: 'series',
+    imdbTypes: Object.freeze(['tvSeries', 'tvMiniSeries']),
+    tmdbPath: 'tv',
+    tmdbFindKey: 'tv_results',
+    dataSubdir: 'series',
+    cacheFile: 'enrichment-series.json',
+    hasCollections: false,
+    requiresHomeAvailability: false,
+  }),
+});
+
+export function getMediaKind(kind = 'movie') {
+  const config = Object.hasOwn(MEDIA_KINDS, kind) ? MEDIA_KINDS[kind] : null;
+  if (!config) throw new RangeError(`Unknown media kind: ${String(kind)}`);
+  return config;
+}
 /** Hover time on a truncated movie title before the full title is shown. */
 export const TITLE_TOOLTIP_DELAY_MS = 2_000;
 export const CANDIDATE_MIN_VOTES = 3_000;

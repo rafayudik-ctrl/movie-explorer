@@ -91,7 +91,7 @@ async function refreshManifest(request) {
   }
 
   await cache.put(request, response.clone());
-  await trimCache(cache, 1);
+  await trimCache(cache, 2); // movie and series manifests
 
   if (previousVersion && previousVersion !== nextManifest.version) {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -166,7 +166,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirstNavigation(request));
     return;
   }
-  if (url.pathname === '/data/manifest.json') {
+  if (url.pathname === '/data/manifest.json' || url.pathname === '/data/series/manifest.json') {
     const refresh = refreshManifest(request).catch(() => null);
     event.waitUntil(refresh.then(() => undefined));
     event.respondWith((async () => {

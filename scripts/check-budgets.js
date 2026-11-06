@@ -66,31 +66,36 @@ export async function checkBudgets({ distDir = DIST_DIR, dataDir = DATA_DIR, log
     throw new Error(`CSS gzip budget exceeded: ${cssGzip} > ${BUILD_BUDGETS.cssGzipBytes} bytes.`);
   }
 
-  try {
-    const manifest = JSON.parse(await readFile(path.join(dataDir, 'manifest.json'), 'utf8'));
-    const catalogPath = path.join(dataDir, path.basename(manifest.files.catalog));
-    const titlesPath = path.join(dataDir, path.basename(manifest.files.titles));
-    const [catalog, titles] = await Promise.all([readFile(catalogPath), readFile(titlesPath)]);
-    const catalogSize = sizeOf(catalog);
-    const titlesSize = sizeOf(titles);
-    const combinedGzip = catalogSize.gzip + titlesSize.gzip;
-    summary.catalogAndTitles = {
-      catalog: catalogSize,
-      titles: titlesSize,
-      combinedGzip,
-      combinedRaw: catalog.byteLength + titles.byteLength,
-    };
-    if (combinedGzip > BUILD_BUDGETS.catalogTitlesMaxGzipBytes) {
-      throw new Error(`Catalog + titles gzip budget exceeded: ${combinedGzip} > ${BUILD_BUDGETS.catalogTitlesMaxGzipBytes} bytes.`);
-    }
-    if (combinedGzip > BUILD_BUDGETS.catalogTitlesWarningGzipBytes) {
-      logger.warn(`Warning: catalog + titles gzip size is ${combinedGzip} bytes (warning threshold ${BUILD_BUDGETS.catalogTitlesWarningGzipBytes}).`);
-    }
-  } catch (error) {
-    if (error.code === 'ENOENT' && error.path?.endsWith('manifest.json')) {
-      logger.warn('Catalog + titles budget not measured: public/data/manifest.json is absent (no production catalog is checked in).');
-    } else {
-      throw error;
+  for (const [summaryKey, directory, label] of [
+    ['catalogAndTitles', dataDir, 'public/data/manifest.json'],
+    ['seriesCatalogAndTitles', path.join(dataDir, 'series'), 'public/data/series/manifest.json'],
+  ]) {
+    try {
+      const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8'));
+      const catalogPath = path.join(directory, path.basename(manifest.files.catalog));
+      const titlesPath = path.join(directory, path.basename(manifest.files.titles));
+      const [catalog, titles] = await Promise.all([readFile(catalogPath), readFile(titlesPath)]);
+      const catalogSize = sizeOf(catalog);
+      const titlesSize = sizeOf(titles);
+      const combinedGzip = catalogSize.gzip + titlesSize.gzip;
+      summary[summaryKey] = {
+        catalog: catalogSize,
+        titles: titlesSize,
+        combinedGzip,
+        combinedRaw: catalog.byteLength + titles.byteLength,
+      };
+      if (combinedGzip > BUILD_BUDGETS.catalogTitlesMaxGzipBytes) {
+        throw new Error(`Catalog + titles gzip budget exceeded (${label}): ${combinedGzip} > ${BUILD_BUDGETS.catalogTitlesMaxGzipBytes} bytes.`);
+      }
+      if (combinedGzip > BUILD_BUDGETS.catalogTitlesWarningGzipBytes) {
+        logger.warn(`Warning: ${label} catalog + titles gzip size is ${combinedGzip} bytes (warning threshold ${BUILD_BUDGETS.catalogTitlesWarningGzipBytes}).`);
+      }
+    } catch (error) {
+      if (error.code === 'ENOENT' && error.path?.endsWith('manifest.json')) {
+        logger.warn(`Catalog + titles budget not measured: ${label} is absent (no production catalog is checked in).`);
+      } else {
+        throw error;
+      }
     }
   }
 

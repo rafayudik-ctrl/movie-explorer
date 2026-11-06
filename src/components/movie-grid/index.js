@@ -53,7 +53,7 @@ function createCard(documentRef) {
   image.decoding = 'async';
   image.width = 160;
   image.height = 240;
-  image.alt = 'Pôster do filme';
+  image.alt = 'Pôster';
   image.hidden = true;
   poster.append(image);
 
@@ -134,7 +134,7 @@ export function createMovieGrid(root, {
 
   root.classList.add('movie-grid');
   root.setAttribute('role', 'list');
-  root.setAttribute('aria-label', 'Filmes disponíveis para assistir em casa');
+  root.setAttribute('aria-label', 'Títulos disponíveis para assistir em casa');
   root.innerHTML = '<div class="movie-grid__spacer"><div class="movie-grid__canvas"></div></div>';
   const canvas = root.querySelector('.movie-grid__canvas');
   const runtimeStyles = createRuntimeStyleRules(documentRef);
@@ -271,7 +271,7 @@ export function createMovieGrid(root, {
     node.statNodes.metascore.textContent = cardColumns.metascores[catalogIndex] > 0
       ? String(cardColumns.metascores[catalogIndex]) : '—';
     node.statNodes.votes.textContent = formatVotes(cardColumns.votes[catalogIndex]);
-    node.image.alt = title === 'Carregando título…' ? 'Pôster do filme' : `Pôster: ${title}`;
+    node.image.alt = title === 'Carregando título…' ? 'Pôster' : `Pôster: ${title}`;
     setNodePoster(node, catalogIndex, dimensions.width);
   }
 

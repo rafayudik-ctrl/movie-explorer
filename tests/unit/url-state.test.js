@@ -116,3 +116,23 @@ test('excluded genres and anti-animation round-trip through the URL and stay val
   const overlap = validateFilterState({ genres: ['Drama'], excludedGenres: ['Drama', 'Horror'] });
   assert.deepEqual(overlap.excludedGenres, ['Horror']);
 });
+
+test('the selected kind (series) is kept in the URL next to the filters', () => {
+  const windowRef = {
+    location: { search: '', pathname: '/', hash: '' },
+    history: { replaceState(_state, _title, url) { this.lastUrl = url; } },
+    localStorage: { getItem() { return null; }, setItem() {} },
+    addEventListener() {}, removeEventListener() {},
+  };
+  let kind = 'movie';
+  const store = createStore(createDefaultFilterState());
+  const urlState = createUrlState(store, { windowRef, getKind: () => kind });
+  assert.equal(windowRef.history.lastUrl, '/');
+  kind = 'series';
+  urlState.sync();
+  assert.equal(windowRef.history.lastUrl, '/?t=s');
+  store.set({ ...store.get(), sequels: true });
+  assert.match(windowRef.history.lastUrl, /^\/\?(s=1&t=s|t=s&s=1)$/);
+  urlState.destroy();
+  store.destroy();
+});

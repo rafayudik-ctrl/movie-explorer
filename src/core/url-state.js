@@ -138,6 +138,7 @@ export function createUrlState(store, {
   windowRef = globalThis.window,
   storage,
   storageKey = CLIENT_CONFIG.urlStateStorageKey,
+  getKind = () => 'movie',
 } = {}) {
   if (!store || typeof store.get !== 'function' || typeof store.set !== 'function' || typeof store.subscribe !== 'function') {
     throw new TypeError('createUrlState() requires a compatible store.');
@@ -176,7 +177,9 @@ export function createUrlState(store, {
     }
     try {
       if (windowRef?.history && windowRef.location) {
-        const query = serializeFilterState(state);
+        const params = new URLSearchParams(serializeFilterState(state));
+        if (getKind() === 'series') params.set('t', 's');
+        const query = params.toString();
         const nextUrl = `${windowRef.location.pathname}${query ? `?${query}` : ''}${windowRef.location.hash ?? ''}`;
         windowRef.history.replaceState(null, '', nextUrl);
       }
