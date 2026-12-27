@@ -39,13 +39,7 @@ index.html + CSS próprio + manifest.webmanifest
 - npm.
 - Vite é dependência exclusiva de desenvolvimento/build; a aplicação não carrega bibliotecas de runtime.
 
-Primeira instalação neste checkout, enquanto `package-lock.json` ainda não existe:
-
-```sh
-npm install
-```
-
-Depois de versionar o `package-lock.json`, instalações limpas e CI devem usar:
+Instalação limpa (o `package-lock.json` é versionado):
 
 ```sh
 npm ci
@@ -57,7 +51,7 @@ npm run check:budgets
 npm run validate
 ```
 
-**Reprodutibilidade de dependências:** este pacote ainda não contém `package-lock.json`. A tentativa de gerar o lockfile nesta sessão não conseguiu acessar o registry npm; por isso, faça `npm install` em um ambiente com acesso ao npm, versione o `package-lock.json` gerado e use `npm ci` nas instalações seguintes. Os workflows têm um bootstrap temporário que gera o lockfile antes de `npm ci` quando ele ainda não está no repositório; o cache npm do `setup-node` só deve ser habilitado depois que o lockfile for commitado.
+**Reprodutibilidade de dependências:** o `package-lock.json` é versionado e os workflows usam `npm ci` com cache do npm; só rode `npm install` ao alterar dependências, e versione o lockfile atualizado junto.
 
 Pipeline e validação sem rede, usando apenas fixtures:
 

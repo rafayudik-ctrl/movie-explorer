@@ -1,6 +1,6 @@
 # Data contract
 
-This document defines the static files consumed by the browser. No movie records are bundled in this stage.
+This document defines the static files consumed by the browser and by external consumers such as the Kodi add-on. No movie records are bundled in this stage.
 
 ## `catalog.bin`
 
@@ -31,7 +31,8 @@ Flag byte layout:
 - Bits 0–1: border (`0` none, `1` white-gray, `2` purple, `3` golden).
 - Bit 2: sequel (`0` no, `1` yes).
 - Bits 3–4: age group (`0` free, `1` teen, `2` adult).
-- Bits 5–7: reserved; currently zero.
+- Bit 5: top-popular (`1` when the title is in the TMDB most-popular top 100 of the build; red border, wins over the border tiers).
+- Bits 6–7: reserved; currently zero.
 
 `encode(columns)` receives the seven columns as equally sized arrays or typed arrays and returns a `Uint8Array`. Domain helpers such as `isVisible()` and `getBorderTier()` use IMDb ratings on a 0–10 scale; divide the stored `ratings` value by ten before passing it to those helpers. The values are already in storage units; in particular, `ratings` must already be multiplied by ten. It rejects values that do not fit their integer storage type.
 
@@ -45,6 +46,14 @@ UTF-8 text, one title per record, in precisely the same order as every catalog c
 
 Fixed records of 27 bytes, aligned by record order with the catalog. Each populated record contains the 27-byte ASCII TMDB poster hash only: no leading slash and no `.jpg` extension. A record with no poster is 27 zero bytes. The file size is exactly `count × 27` bytes.
 
+## `tmdb-ids.bin` (sidecar)
+
+One little-endian u32 TMDB id per record, in catalog order; `0` means unknown. File size is exactly `count × 4` bytes. The browser ignores it; the Kodi add-on uses it to open the title in Elementum, which is keyed by TMDB id while the catalog is keyed by IMDb id.
+
+## `synopses-NNNN.bin` (sidecar shards)
+
+Synopses (TMDB `overview`, pt-BR with en-US fallback, whitespace collapsed, capped at 700 characters) in shards of `synopsisShardSize` (512) records in catalog order, so a hover or a 50-item page fetches one small file instead of every synopsis. Shard `i` covers records `[i × 512, min(count, (i + 1) × 512))`. Layout, little-endian: u32 record count, then `count + 1` u32 byte offsets into the UTF-8 text block that follows; equal adjacent offsets mean no synopsis. `src/shared/synopses-format.js` is the reference encoder/decoder.
+
 ## `manifest.json`
 
 Required fields:
@@ -52,21 +61,26 @@ Required fields:
 ```json
 {
   "formatVersion": 1,
+  "kind": "movie",
   "version": "<64-character SHA-256>",
   "generatedAt": "<ISO-8601 UTC timestamp>",
   "count": 0,
+  "synopsisShardSize": 512,
   "topPopularIds": [],
   "genres": ["Action", "Adventure", "Animation", "Biography", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "Film-Noir", "Game-Show", "History", "Horror", "Music", "Musical", "Mystery", "News", "Reality-TV", "Romance", "Sci-Fi", "Short", "Sport", "Talk-Show", "Thriller", "War", "Western"],
   "files": {
     "catalog": "catalog.<64-character SHA-256>.bin",
     "titles": "titles.<64-character SHA-256>.txt",
-    "posters": "posters.<64-character SHA-256>.bin"
+    "posters": "posters.<64-character SHA-256>.bin",
+    "tmdbIds": "tmdb-ids.<64-character SHA-256>.bin",
+    "synopses": ["synopses-0000.<64-character SHA-256>.bin"]
   },
   "assignments": {
     "genreBits": ["Action", "Adventure", "Animation", "Biography", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "Film-Noir", "Game-Show", "History", "Horror", "Music", "Musical", "Mystery", "News", "Reality-TV", "Romance", "Sci-Fi", "Short", "Sport", "Talk-Show", "Thriller", "War", "Western"],
     "flags": {
       "border": { "none": 0, "white-gray": 1, "purple": 2, "golden": 3 },
       "sequelBit": 2,
+      "popularBit": 5,
       "ageGroupShift": 3,
       "ageGroups": { "free": 0, "teen": 1, "adult": 2 }
     }
@@ -76,6 +90,6 @@ Required fields:
 
 The example is a schema illustration, not an actual movie catalog or generated manifest. `genres` is the canonical alphabetic genre list; its array index is the bit index. `assignments` makes the genre and flag encodings explicit for consumers.
 
-Each asset filename embeds the full SHA-256 digest of that asset's exact bytes. `version` is the SHA-256 of the labeled concatenation in this fixed order: UTF-8 bytes of `catalog` followed by a NUL byte, catalog bytes; then `titles` plus NUL, title bytes; then `posters` plus NUL, poster bytes. `scripts/validate.js` verifies these conventions, record counts, line count, poster records, ordering, visibility and the compressed-size budget.
+Each asset filename embeds the full SHA-256 digest of that asset's exact bytes. `version` is the SHA-256 of the labeled concatenation in this fixed order: UTF-8 bytes of `catalog` followed by a NUL byte, catalog bytes; then `titles` plus NUL, title bytes; then `posters` plus NUL, poster bytes; then `tmdb-ids` plus NUL, tmdb-ids bytes; then, per synopsis shard in order, `synopses` plus NUL, shard bytes. Sidecars are optional in the validator and in the browser loader so manifests published before them keep working; when present they are validated strictly (hashes, counts, duplicate TMDB ids, shard offsets and synopsis length). `scripts/validate.js` verifies these conventions, record counts, line count, poster records, ordering, visibility and the compressed-size budget.
 
-The build manifest also includes `topPopularIds`, the numeric IMDb ids classified as popular for this build. This lets the offline validator reapply the visibility precedence exactly, including the positive top-popular rule, without storing another per-record flag in the compact binary layout.
+The build manifest also includes `kind` (`"movie"` or `"series"`; movies live in `public/data/`, series in `public/data/series/`, same format) and `topPopularIds`, the numeric IMDb ids classified as popular for this build. The per-record popular flag (bit 5) drives the red border; `topPopularIds` lets the offline validator reapply the visibility precedence exactly, including the positive top-popular rule.

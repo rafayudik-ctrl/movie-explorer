@@ -22,6 +22,7 @@ test('TMDB uses Bearer auth, maps popular movies to IMDb ids, and summarizes det
         id: 44,
         poster_path: posterPath,
         belongs_to_collection: { id: 99 },
+        overview: '  Uma   sinopse\n em português.  ',
         release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ type: 4, release_date: '2024-03-01T00:00:00.000Z' }] }] },
       }));
     }
@@ -39,7 +40,9 @@ test('TMDB uses Bearer auth, maps popular movies to IMDb ids, and summarizes det
     originalLanguage: null,
     collectionId: 99,
     releases: [{ region: 'BR', type: 4, date: '2024-03-01' }],
+    overview: 'Uma sinopse em português.',
   });
+  assert.equal(calls.some((call) => call.url.includes('language=pt-BR')), true);
   assert.deepEqual(await provider.getCollection(99), [{ tmdbId: 44, releaseDate: '2024-03-01' }]);
   assert.equal(calls.every((call) => call.authorization === 'Bearer not-a-real-token'), true);
   assert.equal(provider.stats.failures, 0);
@@ -120,4 +123,21 @@ test('TMDB series mode skips Indian-language originals too', async () => {
   const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5, kind: 'series' });
   const result = await provider.getMovieByImdbId('tt0000008');
   assert.equal(result.originalLanguage, 'ta');
+});
+
+test('TMDB falls back to the English overview when pt-BR has none', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(String(url));
+    const parsed = new URL(url);
+    if (parsed.pathname.startsWith('/3/find/')) {
+      return new Response(JSON.stringify({ movie_results: [{ id: 5, original_language: 'en' }] }));
+    }
+    const overview = parsed.searchParams.get('language') === 'pt-BR' ? '' : 'An English synopsis.';
+    return new Response(JSON.stringify({ id: 5, poster_path: '/abc.jpg', overview, release_dates: { results: [] } }));
+  };
+  const provider = createTmdbProvider({ token: 'x', fetchImpl, maxCalls: 5 });
+  const result = await provider.getMovieByImdbId('tt0000005');
+  assert.equal(result.overview, 'An English synopsis.');
+  assert.equal(urls.filter((url) => url.includes('/3/movie/5')).length, 2);
 });

@@ -73,7 +73,9 @@ function createCard(documentRef) {
     statNodes[key] = value;
   }
   body.append(title, year, stats);
-  surface.append(poster, body);
+  const synopsis = makeElement(documentRef, 'div', 'movie-card__synopsis');
+  synopsis.hidden = true;
+  surface.append(poster, body, synopsis);
   article.append(surface);
 
   const onImageError = () => {
@@ -100,6 +102,7 @@ function createCard(documentRef) {
     image,
     title,
     year,
+    synopsis,
     statNodes,
     onImageError,
     onAnimationEnd,
@@ -122,6 +125,7 @@ function formatVotes(value) {
 export function createMovieGrid(root, {
   workerClient,
   cardData,
+  getSynopsis = null,
   consoleRef = globalThis.console,
   windowRef = globalThis.window,
   ResizeObserverCtor = globalThis.ResizeObserver,
@@ -190,7 +194,9 @@ export function createMovieGrid(root, {
     clearPoster(node);
     node.article.removeAttribute('data-index');
     node.article.removeAttribute('aria-posinset');
-    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open');
+    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open', 'is-synopsis-open');
+    node.synopsis.hidden = true;
+    node.synopsis.textContent = '';
     node.article.hidden = true;
     node.index = -1;
   }
@@ -251,7 +257,8 @@ export function createMovieGrid(root, {
     }
     const flags = cardColumns.flags[catalogIndex];
     const tierClass = borderTierClassFromFlags(flags);
-    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open');
+    node.article.classList.remove(...BORDER_CLASSES, 'is-tip-open', 'is-synopsis-open');
+    if (changedRecord) { node.synopsis.hidden = true; node.synopsis.textContent = ''; }
     if (tierClass) node.article.classList.add(tierClass);
 
     const column = (resultPosition % geometry.columns);
@@ -391,37 +398,61 @@ export function createMovieGrid(root, {
     renderWaiters.clear();
   }
 
-  // Full-title tooltip: after the pointer rests on a truncated title for 2 s the
-  // card expands the title in place (pure CSS class, no inline styles).
+  // Hover intent: resting the pointer on the poster or the title for 2 s
+  // shows the synopsis overlay. The shard fetch starts on entry, so it is
+  // normally ready when the timer fires; without a synopsis, a truncated
+  // title still expands in place (the previous tooltip behavior).
   let tipTimer = null;
   let tipCard = null;
+  let tipIndex = -1;
   function closeTip() {
     if (tipTimer !== null) clearTimeout(tipTimer);
     tipTimer = null;
-    tipCard?.classList.remove('is-tip-open');
+    tipCard?.classList.remove('is-tip-open', 'is-synopsis-open');
+    const synopsis = tipCard?.querySelector?.('.movie-card__synopsis');
+    if (synopsis) { synopsis.hidden = true; synopsis.textContent = ''; }
     tipCard = null;
+    tipIndex = -1;
   }
-  function onTitleOver(event) {
-    const title = event.target?.closest?.('.movie-card__title');
-    if (!title || !root.contains(title) || title === tipCard?.querySelector?.('.movie-card__title')) return;
+  function onCardOver(event) {
+    const zone = event.target?.closest?.('.movie-card__poster, .movie-card__title');
+    if (!zone || !root.contains(zone)) return;
+    const card = zone.closest('.movie-card');
+    const index = Number(card?.dataset.index);
+    if (!card || card.hidden || !Number.isInteger(index) || index < 0) return;
+    if (card === tipCard && index === tipIndex) return;
     closeTip();
-    const card = title.closest('.movie-card');
-    tipTimer = setTimeout(() => {
+    tipCard = card;
+    tipIndex = index;
+    const synopsisPromise = typeof getSynopsis === 'function'
+      ? Promise.resolve().then(() => getSynopsis(index)).catch(() => null)
+      : Promise.resolve(null);
+    tipTimer = setTimeout(async () => {
       tipTimer = null;
-      if (destroyed || !card || card.hidden) return;
-      if (title.scrollHeight <= title.clientHeight + 1 && title.scrollWidth <= title.clientWidth + 1) return;
-      card.classList.add('is-tip-open');
-      tipCard = card;
+      const text = await synopsisPromise;
+      if (destroyed || tipCard !== card || tipIndex !== index || card.hidden
+        || card.dataset.index !== String(index)) return;
+      if (text) {
+        const synopsis = card.querySelector('.movie-card__synopsis');
+        synopsis.textContent = text;
+        synopsis.hidden = false;
+        card.classList.add('is-synopsis-open');
+        return;
+      }
+      const title = card.querySelector('.movie-card__title');
+      if (title && (title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1)) {
+        card.classList.add('is-tip-open');
+      }
     }, TITLE_TOOLTIP_DELAY_MS);
   }
-  function onTitleOut(event) {
-    const title = event.target?.closest?.('.movie-card__title');
-    if (!title) return;
-    if (event.relatedTarget && title.contains(event.relatedTarget)) return;
+  function onCardOut(event) {
+    const zone = event.target?.closest?.('.movie-card__poster, .movie-card__title');
+    if (!zone) return;
+    if (event.relatedTarget && zone.contains(event.relatedTarget)) return;
     closeTip();
   }
-  root.addEventListener('mouseover', onTitleOver);
-  root.addEventListener('mouseout', onTitleOut);
+  root.addEventListener('mouseover', onCardOver);
+  root.addEventListener('mouseout', onCardOut);
 
   function onScroll() { closeTip(); scheduleRender(); }
   function onResize() { scheduleRender(); }
@@ -470,8 +501,8 @@ export function createMovieGrid(root, {
     if (destroyed) return;
     destroyed = true;
     closeTip();
-    root.removeEventListener('mouseover', onTitleOver);
-    root.removeEventListener('mouseout', onTitleOut);
+    root.removeEventListener('mouseover', onCardOver);
+    root.removeEventListener('mouseout', onCardOut);
     windowRef?.removeEventListener?.('scroll', onScroll);
     windowRef?.removeEventListener?.('resize', onResize);
     resizeObserver?.disconnect();

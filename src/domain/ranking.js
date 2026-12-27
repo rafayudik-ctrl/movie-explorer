@@ -1,7 +1,18 @@
 import { RANKING_MISSING_METASCORE } from '../config/app.config.js';
 
+function assertRankable(movie) {
+  if (!movie || typeof movie !== 'object' || !Object.hasOwn(movie, 'metascore')) {
+    throw new TypeError(
+      'compareMovies() expects records with metascore present (null when unavailable); '
+      + 'a bare IMDb candidate is not enough.',
+    );
+  }
+}
+
 /** Deterministic ordering: IMDb rating, votes, metascore (missing = -1), then id. */
 export function compareMovies(a, b) {
+  assertRankable(a);
+  assertRankable(b);
   const ratingA = Number.isFinite(a.rating) ? a.rating : RANKING_MISSING_METASCORE;
   const ratingB = Number.isFinite(b.rating) ? b.rating : RANKING_MISSING_METASCORE;
   if (ratingA !== ratingB) return ratingB - ratingA;

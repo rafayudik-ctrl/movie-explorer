@@ -21,3 +21,10 @@ test('missing metascore sorts below a present metascore after rating and votes t
     { id: 2, rating: 8, votes: 10_000, metascore: 1 },
   ) > 0, true);
 });
+
+test('rejects records without a metascore property', () => {
+  assert.throws(
+    () => compareMovies({ id: 1, rating: 8, votes: 10_000 }, { ...base, id: 2 }),
+    /metascore present/,
+  );
+});

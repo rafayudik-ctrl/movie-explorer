@@ -33,6 +33,7 @@ test('fixture pipeline filters, enriches, publishes, and validates sorted output
       availableAtHome: 3,
       visible: 2,
       catalog: 2,
+      withSynopsis: 1,
     });
     assert.equal(report.unenriched, 0);
 
@@ -47,6 +48,12 @@ test('fixture pipeline filters, enriches, publishes, and validates sorted output
     assert.deepEqual([...decoded.flags], [19, 14 | 32]);
     assert.equal(artifacts.manifest.topPopularIds.includes(20), true);
     assert.equal(artifacts.manifest.count, 2);
+    // Sidecars: TMDB ids in catalog order and one synopsis shard.
+    const tmdbIds = new DataView(artifacts.tmdbIdsBytes.buffer);
+    assert.deepEqual([tmdbIds.getUint32(0, true), tmdbIds.getUint32(4, true)], [101, 102]);
+    assert.match(artifacts.manifest.files.tmdbIds, /^tmdb-ids\.[a-f0-9]{64}\.bin$/);
+    assert.equal(artifacts.manifest.files.synopses.length, 1);
+    assert.match(artifacts.manifest.files.synopses[0], /^synopses-0000\.[a-f0-9]{64}\.bin$/);
     assert.equal(report.sizes.catalog.raw > 0, true);
     assert.equal(report.sizes.catalog.gzip > 0, true);
     assert.equal(logs.some((line) => line.includes('Published: yes')), true);

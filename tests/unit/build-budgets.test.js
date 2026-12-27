@@ -100,3 +100,28 @@ test('budget checker warns above 300 KiB catalog gzip and still allows sizes bel
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('budget checker also budgets lazy/worker JavaScript chunks not referenced by index.html', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'ahme-budget-lazy-'));
+  const distDir = path.join(root, 'dist');
+  const dataDir = path.join(root, 'public-data');
+  try {
+    await mkdir(path.join(distDir, 'assets'), { recursive: true });
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(distDir, 'index.html'), '<script type="module" src="/assets/main.js"></script><link rel="stylesheet" href="/assets/main.css">');
+    await writeFile(path.join(distDir, 'assets/main.js'), 'console.log(1);');
+    await writeFile(path.join(distDir, 'assets/main.css'), 'body{}');
+    await writeFile(path.join(distDir, 'assets/catalog.worker-abc.js'), 'console.log(2);');
+    const result = await checkBudgets({ distDir, dataDir, logger: { log() {}, warn() {} } });
+    assert.deepEqual(result.lazyJavaScriptFiles, ['/assets/catalog.worker-abc.js']);
+    assert.ok(result.lazyJavaScript.gzip > 0);
+
+    await writeFile(path.join(distDir, 'assets/catalog.worker-abc.js'), randomBytes(10 * 1024));
+    await assert.rejects(
+      () => checkBudgets({ distDir, dataDir, logger: { log() {}, warn() {} } }),
+      /Lazy JavaScript \(worker\) gzip budget exceeded/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

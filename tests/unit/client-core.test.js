@@ -161,3 +161,43 @@ test('catalog loader rejects manifest genre-bit mismatches as invalid format', a
   ));
   loader.destroy();
 });
+
+test('catalog loader fetches a synopsis shard lazily and caches it', async () => {
+  const { encodeSynopsisShard } = await import('../../src/shared/synopses-format.js');
+  const manifestBody = manifest();
+  manifestBody.synopsisShardSize = 512;
+  manifestBody.files.synopses = ['synopses-0000.test.bin'];
+  manifestBody.files.tmdbIds = 'tmdb-ids.test.bin';
+  let shardFetches = 0;
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifestBody));
+    if (url.endsWith('catalog.test.bin')) return new Response(oneMovieCatalog());
+    if (url.endsWith('titles.test.txt')) return new Response('A Real Film\n');
+    if (url.endsWith('synopses-0000.test.bin')) {
+      shardFetches += 1;
+      return new Response(encodeSynopsisShard(['Uma sinopse preguiçosa.']));
+    }
+    return new Response('missing', { status: 404 });
+  };
+  const loader = createCatalogLoader({ baseUrl: '/data/', fetchImpl, idleWindow: null });
+  await loader.load();
+  assert.equal(shardFetches, 0);
+  assert.equal(await loader.loadSynopsis(0), 'Uma sinopse preguiçosa.');
+  assert.equal(await loader.loadSynopsis(0), 'Uma sinopse preguiçosa.');
+  assert.equal(shardFetches, 1);
+  assert.equal(await loader.loadSynopsis(99), null);
+  loader.destroy();
+});
+
+test('catalog loader resolves null synopsis for manifests without sidecars', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest()));
+    if (url.endsWith('catalog.test.bin')) return new Response(oneMovieCatalog());
+    if (url.endsWith('titles.test.txt')) return new Response('A Real Film\n');
+    return new Response('missing', { status: 404 });
+  };
+  const loader = createCatalogLoader({ baseUrl: '/data/', fetchImpl, idleWindow: null });
+  await loader.load();
+  assert.equal(await loader.loadSynopsis(0), null);
+  loader.destroy();
+});

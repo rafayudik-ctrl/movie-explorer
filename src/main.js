@@ -106,7 +106,11 @@ function pluralizeTitles(count, kind) {
 export async function startClient({
   baseUrl = '/data/',
   fetchImpl = globalThis.fetch,
-  WorkerCtor = globalThis.Worker,
+  // Injection seam for tests. A factory (not a Worker constructor) keeps a
+  // single literal `new Worker(new URL(...))` below, which is the only form
+  // Vite bundles; a second constructor expression emitted a duplicate,
+  // unbundled worker chunk into dist/.
+  createWorker = null,
   windowRef = globalThis.window,
   documentRef = globalThis.document,
   ResizeObserverCtor = globalThis.ResizeObserver,
@@ -257,7 +261,7 @@ export async function startClient({
     grid = null;
 
     try {
-      if (typeof WorkerCtor !== 'function') {
+      if (!createWorker && typeof globalThis.Worker !== 'function') {
         throw new Error('Este navegador não oferece suporte a Web Workers, necessários para processar o catálogo.');
       }
       const loaded = retry || hasAttemptedLoad
@@ -266,9 +270,9 @@ export async function startClient({
       if (stale()) return;
       hasAttemptedLoad = true;
       const cardData = copyCardData(loaded.columns);
-      worker = WorkerCtor === globalThis.Worker
-        ? new Worker(new URL('./workers/catalog.worker.js', import.meta.url), { type: 'module' })
-        : new WorkerCtor(new URL('./workers/catalog.worker.js', import.meta.url), { type: 'module' });
+      worker = createWorker
+        ? createWorker()
+        : new Worker(new URL('./workers/catalog.worker.js', import.meta.url), { type: 'module' });
       workerClient = createCatalogWorkerClient(worker);
       const activeWorkerClient = workerClient;
       await activeWorkerClient.request('init', {
@@ -279,9 +283,11 @@ export async function startClient({
       loader.releaseMainThreadCopies();
 
       gridRoot.hidden = false;
+      const activeLoader = loader;
       grid = createMovieGrid(gridRoot, {
         workerClient: activeWorkerClient,
         cardData,
+        getSynopsis: (index) => activeLoader.loadSynopsis(index),
         consoleRef,
         windowRef,
         ResizeObserverCtor,

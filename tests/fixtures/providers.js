@@ -6,9 +6,9 @@ export function createFixtureProviders() {
     { imdbId: 'tt0000030', title: 'Hidden Sample', year: 2021, genres: ['Horror'], rating: 4.0, votes: 5_000 },
   ];
   const enrichment = {
-    tt0000010: { tmdbId: 101, posterHash: '123456789012345678901234567', collectionId: 900, releases: [{ region: 'US', type: 4, date: '2020-01-01' }] },
-    tt0000020: { tmdbId: 102, posterHash: null, collectionId: null, releases: [{ region: 'BR', type: 5, date: '2019-01-01' }] },
-    tt0000030: { tmdbId: 103, posterHash: null, collectionId: null, releases: [{ region: 'US', type: 4, date: '2021-01-01' }] },
+    tt0000010: { tmdbId: 101, posterHash: '123456789012345678901234567', collectionId: 900, releases: [{ region: 'US', type: 4, date: '2020-01-01' }], overview: 'Uma sinopse de exemplo para o primeiro filme.' },
+    tt0000020: { tmdbId: 102, posterHash: null, collectionId: null, releases: [{ region: 'BR', type: 5, date: '2019-01-01' }], overview: null },
+    tt0000030: { tmdbId: 103, posterHash: null, collectionId: null, releases: [{ region: 'US', type: 4, date: '2021-01-01' }], overview: 'Sinopse do filme oculto.' },
   };
   const imdbStats = { calls: 1, attempts: 1, successes: 1, failures: 0, retries: 0 };
   const tmdbStats = { calls: 0, attempts: 0, successes: 0, failures: 0, retries: 0 };

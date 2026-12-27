@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
@@ -51,8 +51,26 @@ export async function checkBudgets({ distDir = DIST_DIR, dataDir = DATA_DIR, log
   const cssGzip = cssBytes.reduce((sum, bytes) => sum + gzipSync(bytes, { level: 9 }).byteLength, 0);
   const cssBrotli = cssBytes.reduce((sum, bytes) => sum + brotliCompressSync(bytes).byteLength, 0);
 
+  // Every other JS chunk in dist/assets (the catalog worker today) is also
+  // downloaded by visitors, just not referenced from index.html.
+  const initialAssetNames = new Set(initialJsPaths.map((asset) => path.basename(asset.split('?')[0])));
+  let lazyJsPaths = [];
+  try {
+    lazyJsPaths = (await readdir(path.join(distDir, 'assets')))
+      .filter((name) => name.endsWith('.js') && !initialAssetNames.has(name))
+      .sort()
+      .map((name) => `/assets/${name}`);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const lazyJs = await Promise.all(lazyJsPaths.map((asset) => readFile(resolveDistAsset(asset, distDir))));
+  const lazyJsGzip = lazyJs.reduce((sum, bytes) => sum + gzipSync(bytes, { level: 9 }).byteLength, 0);
+  const lazyJsBrotli = lazyJs.reduce((sum, bytes) => sum + brotliCompressSync(bytes).byteLength, 0);
+
   const summary = {
     initialJavaScript: { raw: initialJs.reduce((sum, bytes) => sum + bytes.byteLength, 0), gzip: initialJsGzip, brotli: initialJsBrotli },
+    lazyJavaScript: { raw: lazyJs.reduce((sum, bytes) => sum + bytes.byteLength, 0), gzip: lazyJsGzip, brotli: lazyJsBrotli },
+    lazyJavaScriptFiles: lazyJsPaths,
     css: { raw: cssBytes.reduce((sum, bytes) => sum + bytes.byteLength, 0), gzip: cssGzip, brotli: cssBrotli },
     initialJavaScriptFiles: initialJsPaths,
     cssFiles: cssPaths,
@@ -61,6 +79,9 @@ export async function checkBudgets({ distDir = DIST_DIR, dataDir = DATA_DIR, log
 
   if (initialJsGzip > BUILD_BUDGETS.initialJavaScriptGzipBytes) {
     throw new Error(`Initial JavaScript gzip budget exceeded: ${initialJsGzip} > ${BUILD_BUDGETS.initialJavaScriptGzipBytes} bytes.`);
+  }
+  if (lazyJsGzip > BUILD_BUDGETS.lazyJavaScriptGzipBytes) {
+    throw new Error(`Lazy JavaScript (worker) gzip budget exceeded: ${lazyJsGzip} > ${BUILD_BUDGETS.lazyJavaScriptGzipBytes} bytes.`);
   }
   if (cssGzip > BUILD_BUDGETS.cssGzipBytes) {
     throw new Error(`CSS gzip budget exceeded: ${cssGzip} > ${BUILD_BUDGETS.cssGzipBytes} bytes.`);

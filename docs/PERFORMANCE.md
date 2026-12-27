@@ -22,15 +22,29 @@ The transfer/round-trip includes worker startup/scheduling and is not the steady
 
 The following static files were generated and measured locally using Node's `gzipSync(level: 9)` and `brotliCompressSync`. Sizes are bytes.
 
-| Static file | Raw | gzip | Brotli |
-|---|---:|---:|---:|
-| `public/sw.js` | 6,774 | 2,125 | 1,788 |
-| `public/_headers` | 684 | 327 | 282 |
-| `public/manifest.webmanifest` | 544 | 278 | 222 |
-| `public/icons/icon-192.png` | 1,161 | 1,043 | 993 |
-| `public/icons/icon-512.png` | 4,283 | 3,038 | 2,954 |
+| Static file | Raw | gzip |
+|---|---:|---:|
+| `public/sw.js` | 6,853 | 2,154 |
+| `public/_headers` | 756 | 329 |
+| `public/manifest.webmanifest` | 544 | 275 |
+| `public/icons/icon-192.png` | 19,675 | 19,662 |
+| `public/icons/icon-512.png` | 54,008 | 53,406 |
 
-The CSS source modules, concatenated in the import order in `src/styles/index.css` (not Vite-minified output), measured 13,982 raw bytes, 3,465 gzip bytes and 2,996 Brotli bytes. This is a reproducible source measurement, not the built stylesheet size; the production bundle could not be generated in this environment.
+Icons are only fetched on install/apple-touch, not on first paint; they were
+re-encoded losslessly (pixel-identical) on 2026-12-26, saving ~25 KB total.
+
+Production bundle measured 2026-12-26 with Vite 6.4.6 (`npm run build` +
+`npm run check:budgets`, Node 24):
+
+| Built asset | Raw | gzip | Brotli | Budget (gzip) |
+|---|---:|---:|---:|---:|
+| Initial JS | 49,285 | 16,923 | 15,196 | 25 KiB |
+| Catalog worker (lazy JS) | 14,090 | 4,838 | 4,394 | 8 KiB |
+| CSS | 12,772 | 3,495 | 3,060 | 10 KiB |
+
+The lazy/worker chunk is budget-checked separately since 2026-12-26: before
+that, a second `new WorkerCtor(new URL(...))` expression made Vite emit a
+duplicate, unbundled worker chunk (~6.4 KB) into `dist/` that no budget saw.
 
 The following output sizes come from the temporary **synthetic CI fixture** (2 movies); they are not production catalog measurements:
 
@@ -40,7 +54,11 @@ The following output sizes come from the temporary **synthetic CI fixture** (2 m
 | `titles.txt` | 22 | 37 | 26 |
 | `posters.bin` | 54 | 35 | 23 |
 
-**Production measurements unavailable in this run:** `public/data/` contains no manifest or movie assets, and Vite was not installed, so no `dist/` bundle could be produced. Thus the real catalog+titles size and built initial-JS/CSS raw/gzip/Brotli sizes are **not measured**. `scripts/check-budgets.js` measures the real output after `npm run build` and checks the required gzip limits (initial JS 25 KiB, CSS 10 KiB, catalog+titles warning 300 KiB / hard fail 500 KiB). It reports catalog sizes as “not measured” if the production manifest is absent; fixtures are not substituted.
+**Still not measured:** the real catalog+titles size, because `public/data/`
+contains no production manifest in this checkout. `scripts/check-budgets.js`
+measures it after a real data build (warning 300 KiB / hard fail 500 KiB gzip)
+and reports it as “not measured” when the manifest is absent; fixtures are
+not substituted.
 
 ## Virtualized DOM node count
 

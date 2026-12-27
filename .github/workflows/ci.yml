@@ -24,12 +24,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
-      # Bootstrap only while the repository is missing its lockfile. Commit
-      # package-lock.json after the first connected npm install for reproducible CI.
-      - name: Generate lockfile when not yet committed
-        if: ${{ hashFiles('package-lock.json') == '' }}
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          cache: npm
 
       - name: Install locked dependencies
         run: npm ci

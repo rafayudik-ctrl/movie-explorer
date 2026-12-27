@@ -56,8 +56,12 @@ export const MIN_RELEASE_YEAR = MIN_CATALOG_YEAR;
 export const EXCLUDED_ORIGINAL_LANGUAGES = Object.freeze([
   'hi', 'ta', 'te', 'kn', 'ml', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur', 'bh', 'ne', 'sa', 'si',
 ]);
-/** Version of the TMDB data stored in the enrichment cache; older entries are fetched again. */
-export const TMDB_CACHE_SCHEMA = 3;
+/** Version of the TMDB data stored in the enrichment cache; older entries are fetched again. Schema 4 adds the pt-BR synopsis (overview). */
+export const TMDB_CACHE_SCHEMA = 4;
+/** Catalog records per synopsis shard file; one hover/page fetches one shard. */
+export const SYNOPSIS_SHARD_SIZE = 512;
+/** Stored synopses are capped so one verbose overview cannot bloat a shard. */
+export const SYNOPSIS_MAX_CHARS = 700;
 
 export const CATALOG_BINARY = Object.freeze({
   magic: 'AHME',
@@ -271,6 +275,9 @@ export const CLIENT_CONFIG = Object.freeze({
 /** Static hosting transfer budgets measured in compressed bytes. */
 export const BUILD_BUDGETS = Object.freeze({
   initialJavaScriptGzipBytes: 25 * 1024,
+  // Worker/lazy chunks are downloaded by every visitor too; budget them
+  // separately so a duplicate or bloated worker chunk cannot slip through.
+  lazyJavaScriptGzipBytes: 8 * 1024,
   cssGzipBytes: 10 * 1024,
   catalogTitlesWarningGzipBytes: 300 * 1024,
   catalogTitlesMaxGzipBytes: 500 * 1024,

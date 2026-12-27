@@ -1,4 +1,4 @@
-import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, EXCLUDED_ORIGINAL_LANGUAGES, getMediaKind, TOP_N_POPULAR } from '../../src/config/app.config.js';
+import { CATALOG_BINARY, DATA_PIPELINE_CONFIG, EXCLUDED_ORIGINAL_LANGUAGES, getMediaKind, SYNOPSIS_MAX_CHARS, TOP_N_POPULAR } from '../../src/config/app.config.js';
 import { createHttpClient, RequestBudgetExceededError } from '../lib/http-client.js';
 
 const API_BASE = 'https://api.themoviedb.org/3';
@@ -13,6 +13,13 @@ function cleanPosterPath(posterPath) {
   if (typeof posterPath !== 'string') return null;
   const value = posterPath.replace(/^\//, '').replace(/\.jpg$/i, '');
   return /^[A-Za-z0-9_-]+$/.test(value) && value.length >= 1 && value.length <= CATALOG_BINARY.posterRecordBytes ? value : null;
+}
+
+function cleanOverview(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return text.length > SYNOPSIS_MAX_CHARS ? `${text.slice(0, SYNOPSIS_MAX_CHARS - 1).trimEnd()}…` : text;
 }
 
 function summarizeReleases(results = []) {
@@ -98,10 +105,14 @@ export function createTmdbProvider({
     const originalLanguage = typeof match.original_language === 'string' ? match.original_language.toLowerCase() : null;
     if (originalLanguage && EXCLUDED_ORIGINAL_LANGUAGES.includes(originalLanguage)) {
       // Excluded language: the film is dropped, so the details call is skipped.
-      return { tmdbId: match.id, originalLanguage, posterHash: null, collectionId: null, releases: [] };
+      return { tmdbId: match.id, originalLanguage, posterHash: null, collectionId: null, releases: [], overview: null };
     }
 
-    const detailsQuery = mediaKind.hasCollections ? '?append_to_response=release_dates' : '';
+    // The synopsis rides on this same details call, in pt-BR; titles without
+    // a Portuguese overview fall back to English with one extra call.
+    const detailsQuery = mediaKind.hasCollections
+      ? '?language=pt-BR&append_to_response=release_dates'
+      : '?language=pt-BR';
     const details = await client.getJson(`${API_BASE}/${tmdbPath}/${match.id}${detailsQuery}`);
     if (!Number.isSafeInteger(details.id) || details.id !== match.id) {
       const message = `TMDB movie details returned an invalid id for ${imdbId}.`;
@@ -116,12 +127,22 @@ export function createTmdbProvider({
     if (typeof releaseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
       releases.push({ region: '', type: 0, date: releaseDate });
     }
+    let overview = cleanOverview(details.overview);
+    if (!overview && client.remainingCalls > 0) {
+      try {
+        const english = await client.getJson(`${API_BASE}/${tmdbPath}/${match.id}?language=en-US`);
+        overview = cleanOverview(english.overview);
+      } catch (error) {
+        if (error.name !== 'RequestBudgetExceededError') throw error;
+      }
+    }
     return {
       tmdbId: details.id,
       originalLanguage: originalLanguage ?? (typeof details.original_language === 'string' ? details.original_language.toLowerCase() : null),
       posterHash: cleanPosterPath(details.poster_path),
       collectionId,
       releases,
+      overview,
     };
   }
 

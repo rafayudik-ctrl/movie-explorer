@@ -1,5 +1,6 @@
 import { CATALOG_BINARY, CLIENT_CONFIG, GENRE_NAMES } from '../config/app.config.js';
 import { decode } from '../shared/catalog-format.js';
+import { decodeSynopsisShard, getSynopsis } from '../shared/synopses-format.js';
 
 export class CatalogLoadError extends Error {
   constructor(code, message, { cause, status } = {}) {
@@ -50,6 +51,15 @@ function assertManifest(manifest) {
     if (typeof filename !== 'string' || filename.includes('/') || filename.includes('\\') || filename.includes('..')) {
       throw new CatalogLoadError(ERROR_CODES.FORMAT_INVALID, `Invalid ${key} filename in manifest.`);
     }
+  }
+  // Optional sidecars: manifests published before them simply have no
+  // synopsis hover; when present, names must be plain file names.
+  if (manifest.files.synopses !== undefined) {
+    const valid = Array.isArray(manifest.files.synopses)
+      && Number.isInteger(manifest.synopsisShardSize) && manifest.synopsisShardSize > 0
+      && manifest.files.synopses.every((name) => typeof name === 'string'
+        && !name.includes('/') && !name.includes('\\') && !name.includes('..'));
+    if (!valid) throw new CatalogLoadError(ERROR_CODES.FORMAT_INVALID, 'Invalid synopsis shards in manifest.');
   }
   return manifest;
 }
@@ -105,6 +115,10 @@ export function createCatalogLoader({
   let idleCancel = null;
   let posterPromise = null;
   let posterRequestVersion = 0;
+  // Decoded synopsis shards, most recent last; capped so hovering across
+  // the whole catalog cannot retain every shard in RAM.
+  const synopsisShardCache = new Map();
+  const SYNOPSIS_SHARD_CACHE_LIMIT = 4;
 
   function createController(externalSignal) {
     if (destroyed) throw new Error('Catalog loader has been destroyed.');
@@ -194,7 +208,49 @@ export function createCatalogLoader({
     posterRequestVersion += 1;
     cachedLoad = null;
     posterPromise = null;
+    synopsisShardCache.clear();
     return load(options);
+  }
+
+  /**
+   * Synopsis for one catalog index, fetching only its shard. Resolves null
+   * when the manifest has no synopses or the title has none; the shard is
+   * content-addressed, so the service worker/browser cache serves repeats.
+   */
+  async function loadSynopsis(index) {
+    const manifest = cachedLoad?.manifest;
+    const shards = manifest?.files?.synopses;
+    if (!Array.isArray(shards) || !Number.isInteger(index) || index < 0 || index >= manifest.count) {
+      return null;
+    }
+    const shardIndex = Math.floor(index / manifest.synopsisShardSize);
+    const filename = shards[shardIndex];
+    if (!filename) return null;
+    let shardPromise = synopsisShardCache.get(shardIndex);
+    if (!shardPromise) {
+      const scope = createController();
+      shardPromise = (async () => {
+        try {
+          const response = await fetchAsset(filename, { signal: scope.controller.signal, priority: 'low' });
+          return decodeSynopsisShard(new Uint8Array(await response.arrayBuffer()));
+        } finally {
+          scope.cleanup();
+        }
+      })().catch((error) => {
+        synopsisShardCache.delete(shardIndex);
+        throw error;
+      });
+      synopsisShardCache.set(shardIndex, shardPromise);
+      while (synopsisShardCache.size > SYNOPSIS_SHARD_CACHE_LIMIT) {
+        synopsisShardCache.delete(synopsisShardCache.keys().next().value);
+      }
+    } else {
+      // Refresh recency for the cap above.
+      synopsisShardCache.delete(shardIndex);
+      synopsisShardCache.set(shardIndex, shardPromise);
+    }
+    const shard = await shardPromise;
+    return getSynopsis(shard, index - shardIndex * manifest.synopsisShardSize);
   }
 
   /** Drop main-thread references after the catalog and titles have been transferred to the worker. */
@@ -270,9 +326,10 @@ export function createCatalogLoader({
     controllers.clear();
     cachedLoad = null;
     posterPromise = null;
+    synopsisShardCache.clear();
   }
 
-  return Object.freeze({ load, retry, loadPostersAfterIdle, releaseMainThreadCopies, abort, destroy });
+  return Object.freeze({ load, retry, loadPostersAfterIdle, loadSynopsis, releaseMainThreadCopies, abort, destroy });
 }
 
 export { ERROR_CODES as CATALOG_LOAD_ERROR_CODES };

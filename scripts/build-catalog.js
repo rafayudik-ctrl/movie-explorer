@@ -13,6 +13,7 @@ import {
   FLAG_LAYOUT,
   GENRE_NAMES,
   getMediaKind,
+  SYNOPSIS_SHARD_SIZE,
   TMDB_CACHE_SCHEMA,
 } from '../src/config/app.config.js';
 import { getAgeGroup } from '../src/domain/age-groups.js';
@@ -23,6 +24,7 @@ import { compareMovies } from '../src/domain/ranking.js';
 import { isSequelByCollection } from '../src/domain/sequel.js';
 import { isVisible } from '../src/domain/visibility.js';
 import { encode } from '../src/shared/catalog-format.js';
+import { encodeSynopsisShard } from '../src/shared/synopses-format.js';
 import { createImdbDatasetsProvider } from './providers/imdb-datasets.js';
 import { createTmdbProvider } from './providers/tmdb.js';
 import { createOmdbProvider } from './providers/omdb.js';
@@ -96,6 +98,31 @@ function isCompleteCollection(parts, tmdbId) {
 }
 
 /**
+ * The two record shapes this pipeline joins. They are deliberately distinct:
+ * a Candidate has no metascore/poster/age rating, an Enrichment has no
+ * title/votes/rating. Domain rules that need both must receive a merged
+ * record; isVisible()/compareMovies() throw when metascore is absent.
+ *
+ * @typedef {object} Candidate IMDb dataset row.
+ * @property {string} imdbId
+ * @property {string} title
+ * @property {number} year
+ * @property {string[]} genres
+ * @property {number} rating
+ * @property {number} votes
+ *
+ * @typedef {object} Enrichment Cached TMDB + OMDb data for one candidate.
+ * @property {number} [tmdbId]
+ * @property {string|null} [posterHash]
+ * @property {number|null} [collectionId]
+ * @property {object[]} [releases]
+ * @property {string|null} [originalLanguage]
+ * @property {number|null} [metascore]
+ * @property {string|null} [rated]
+ * @property {string|null} [overview] Synopsis in pt-BR (en-US fallback).
+ */
+
+/**
  * The Metascore lives in the OMDb enrichment, never on the IMDb candidate.
  * Every visibility/border decision must read it through here so the build
  * filter and the artifact validator evaluate exactly the same value.
@@ -152,14 +179,31 @@ function createArtifacts(movies, topPopularIds, generatedAt = new Date(), kind =
   const catalogBytes = encode(columns);
   const titlesBytes = Buffer.from(titles.length ? `${titles.join('\n')}\n` : '', 'utf8');
   const postersBytes = makePosterBytes(movies);
+  // Sidecars for the Kodi add-on and the synopsis hover. The site's initial
+  // download ignores them; synopses are sharded so one hover fetches ~one
+  // small file, never the whole text.
+  const tmdbIdsBytes = new Uint8Array(movies.length * 4);
+  const tmdbIdsView = new DataView(tmdbIdsBytes.buffer);
+  for (let index = 0; index < movies.length; index += 1) {
+    tmdbIdsView.setUint32(index * 4, movies[index].tmdbId ?? 0, true);
+  }
+  const synopsisShards = [];
+  for (let start = 0; start < movies.length; start += SYNOPSIS_SHARD_SIZE) {
+    const slice = movies.slice(start, start + SYNOPSIS_SHARD_SIZE);
+    synopsisShards.push(encodeSynopsisShard(slice.map((movie) => movie.overview ?? '')));
+  }
   const catalogHash = sha256(catalogBytes);
   const titlesHash = sha256(titlesBytes);
   const postersHash = sha256(postersBytes);
-  const versionHash = createHash('sha256')
+  const tmdbIdsHash = sha256(tmdbIdsBytes);
+  const synopsisHashes = synopsisShards.map((bytes) => sha256(bytes));
+  const versionBuilder = createHash('sha256')
     .update('catalog\0').update(catalogBytes)
     .update('titles\0').update(titlesBytes)
     .update('posters\0').update(postersBytes)
-    .digest('hex');
+    .update('tmdb-ids\0').update(tmdbIdsBytes);
+  for (const bytes of synopsisShards) versionBuilder.update('synopses\0').update(bytes);
+  const versionHash = versionBuilder.digest('hex');
   const manifest = {
     formatVersion: CATALOG_BINARY.formatVersion,
     kind,
@@ -168,10 +212,13 @@ function createArtifacts(movies, topPopularIds, generatedAt = new Date(), kind =
     count: movies.length,
     genres: GENRE_NAMES,
     topPopularIds: [...topPopularIds].sort((a, b) => a - b),
+    synopsisShardSize: SYNOPSIS_SHARD_SIZE,
     files: {
       catalog: `catalog.${catalogHash}.bin`,
       titles: `titles.${titlesHash}.txt`,
       posters: `posters.${postersHash}.bin`,
+      tmdbIds: `tmdb-ids.${tmdbIdsHash}.bin`,
+      synopses: synopsisHashes.map((hash, index) => `synopses-${String(index).padStart(4, '0')}.${hash}.bin`),
     },
     assignments: {
       genreBits: GENRE_NAMES,
@@ -189,7 +236,7 @@ function createArtifacts(movies, topPopularIds, generatedAt = new Date(), kind =
       },
     },
   };
-  return { manifest, catalogBytes, titlesBytes, postersBytes };
+  return { manifest, catalogBytes, titlesBytes, postersBytes, tmdbIdsBytes, synopsisShards };
 }
 
 async function publishArtifacts(artifacts, dataDir = DATA_DIR) {
@@ -197,6 +244,10 @@ async function publishArtifacts(artifacts, dataDir = DATA_DIR) {
   await writeFile(path.join(dataDir, artifacts.manifest.files.catalog), artifacts.catalogBytes);
   await writeFile(path.join(dataDir, artifacts.manifest.files.titles), artifacts.titlesBytes);
   await writeFile(path.join(dataDir, artifacts.manifest.files.posters), artifacts.postersBytes);
+  await writeFile(path.join(dataDir, artifacts.manifest.files.tmdbIds), artifacts.tmdbIdsBytes);
+  for (let index = 0; index < artifacts.synopsisShards.length; index += 1) {
+    await writeFile(path.join(dataDir, artifacts.manifest.files.synopses[index]), artifacts.synopsisShards[index]);
+  }
   const manifestTemp = path.join(dataDir, 'manifest.json.tmp');
   await writeFile(manifestTemp, `${JSON.stringify(artifacts.manifest, null, 2)}\n`, 'utf8');
   await rename(manifestTemp, path.join(dataDir, 'manifest.json'));
@@ -330,6 +381,7 @@ export async function runBuild({
             posterHash: tmdbResult.posterHash,
             collectionId: tmdbResult.collectionId,
             releases: tmdbResult.releases ?? [],
+            overview: tmdbResult.overview ?? null,
             tmdbFetchedAt: now.toISOString(),
             originalLanguage: tmdbResult.originalLanguage ?? null,
             tmdbSchema: TMDB_CACHE_SCHEMA,
@@ -429,6 +481,8 @@ export async function runBuild({
       metascore,
       rated: enrichment.rated,
       posterHash: enrichment.posterHash,
+      tmdbId: Number.isSafeInteger(enrichment.tmdbId) ? enrichment.tmdbId : 0,
+      overview: typeof enrichment.overview === 'string' && enrichment.overview ? enrichment.overview : null,
       sequel,
       border,
       ageGroup,
@@ -438,6 +492,7 @@ export async function runBuild({
   await checkpointCollections(true);
   derived.sort(compareMovies);
   report.funnel.catalog = derived.length;
+  report.funnel.withSynopsis = derived.filter((movie) => movie.overview).length;
 
   if (filteredCandidates.length > 0 && report.unenriched === filteredCandidates.length && derived.length === 0) {
     report.aborted = true;

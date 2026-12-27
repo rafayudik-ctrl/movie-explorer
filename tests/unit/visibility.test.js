@@ -37,3 +37,10 @@ test('hides very low metascore regardless of rating when not rescued by preceden
 test('missing metascore is not evaluated by metascore-specific rules', () => {
   assert.equal(isVisible(movie({ votes: 6_000, rating: 8.0, metascore: null })), true);
 });
+
+test('rejects a bare IMDb candidate without a metascore property', () => {
+  // Regression guard for tt5595168: absent must not silently mean missing.
+  assert.throws(() => isVisible({ votes: 24_000, rating: 6.7 }), /metascore present/);
+  assert.throws(() => isVisible({ rating: 6.7, metascore: 35 }), TypeError);
+  assert.equal(isVisible({ votes: 24_000, rating: 6.7, metascore: null }), true);
+});
