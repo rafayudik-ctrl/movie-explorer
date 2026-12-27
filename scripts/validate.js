@@ -152,7 +152,11 @@ export async function validateArtifacts(artifacts, { enforceSize = true } = {}) 
       throw new Error(`Border flag mismatch at index ${index}.`);
     }
     if (!isVisible(movie, { isTopPopular: popularIds.has(movie.id) })) {
-      throw new Error(`Hidden-rule violation at index ${index} (IMDb id ${movie.id}).`);
+      throw new Error(
+        `Hidden-rule violation at index ${index} (IMDb id ${movie.id}, votes ${movie.votes}, `
+        + `rating ${movie.rating.toFixed(1)}, metascore ${movie.metascore ?? 'none'}, `
+        + `topPopular ${popularIds.has(movie.id)}).`,
+      );
     }
     if (previous && compareMovies(previous, movie) > 0) throw new Error(`Catalog is not sorted at index ${index}.`);
     previous = movie;

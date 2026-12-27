@@ -95,6 +95,15 @@ function isCompleteCollection(parts, tmdbId) {
     && parts.every((part) => Number.isSafeInteger(Number(part.tmdbId)) && Number.isFinite(Date.parse(part.releaseDate ?? '')));
 }
 
+/**
+ * The Metascore lives in the OMDb enrichment, never on the IMDb candidate.
+ * Every visibility/border decision must read it through here so the build
+ * filter and the artifact validator evaluate exactly the same value.
+ */
+function normalizedMetascore(enrichment) {
+  return Number.isInteger(enrichment?.metascore) ? enrichment.metascore : null;
+}
+
 function determineSequel(movie, enrichment, collection, overrides) {
   const tmdbId = enrichment.tmdbId;
   const parts = collection?.parts ?? [];
@@ -386,7 +395,10 @@ export async function runBuild({
     : enriched;
   report.funnel.availableAtHome = available.length;
 
-  const visible = available.filter(({ candidate }) => isVisible(candidate, { isTopPopular: topPopular.has(candidate.imdbId) }));
+  const visible = available.filter(({ candidate, enrichment }) => isVisible(
+    { ...candidate, metascore: normalizedMetascore(enrichment) },
+    { isTopPopular: topPopular.has(candidate.imdbId) },
+  ));
   report.funnel.visible = visible.length;
 
   const derived = [];
@@ -406,7 +418,7 @@ export async function runBuild({
       collection = collectionCache[enrichment.collectionId] ?? null;
     }
     const sequel = determineSequel(candidate, enrichment, collection, loadedOverrides);
-    const metascore = Number.isInteger(enrichment.metascore) ? enrichment.metascore : null;
+    const metascore = normalizedMetascore(enrichment);
     const border = getBorderTier(candidate.rating, metascore);
     const ageGroup = getAgeGroup(enrichment.rated);
     const ageCode = FLAG_LAYOUT.ageGroupCodes[ageGroup];

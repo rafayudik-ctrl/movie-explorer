@@ -244,3 +244,48 @@ test('series build publishes its own dataset with the same rules and skips home 
     await rm(tempDir, { recursive: true, force: true });
   }
 });
+
+for (const kind of ['movie', 'series']) {
+  test(`visibility filter uses the enriched metascore, not the bare IMDb candidate (${kind})`, async () => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), `ahme-pipeline-metascore-${kind}-`));
+    try {
+      const providers = createFixtureProviders();
+      const baseCandidates = providers.imdb.getCandidates.bind(providers.imdb);
+      providers.imdb.getCandidates = async () => [
+        ...(await baseCandidates()),
+        // Regression for tt5595168 (Kingsglaive): enough votes/rating to pass
+        // without a metascore, but a very low enriched metascore must hide it.
+        { imdbId: 'tt0000040', title: 'Very Low Metascore', year: 2016, genres: ['Animation'], rating: 6.7, votes: 24_000 },
+        // The mirror image: few votes, but a healthy enriched metascore shows it.
+        { imdbId: 'tt0000050', title: 'Healthy Metascore', year: 2020, genres: ['Drama'], rating: 7.5, votes: 5_000 },
+      ];
+      const baseTmdb = providers.tmdb.getMovieByImdbId.bind(providers.tmdb);
+      providers.tmdb.getMovieByImdbId = async (imdbId) => {
+        if (imdbId === 'tt0000040' || imdbId === 'tt0000050') {
+          providers.tmdb.stats.calls += 1; providers.tmdb.stats.successes += 1;
+          return {
+            tmdbId: imdbId === 'tt0000040' ? 104 : 105,
+            posterHash: null, collectionId: null, originalLanguage: 'en',
+            releases: [{ region: 'US', type: 4, date: '2020-01-01' }],
+          };
+        }
+        return baseTmdb(imdbId);
+      };
+      const baseOmdb = providers.omdb.getMovieByImdbId.bind(providers.omdb);
+      providers.omdb.getMovieByImdbId = async (imdbId) => {
+        if (imdbId === 'tt0000040') return { limited: false, metascore: 35, rated: 'PG-13' };
+        if (imdbId === 'tt0000050') return { limited: false, metascore: 70, rated: 'PG-13' };
+        return baseOmdb(imdbId);
+      };
+      const report = await runBuild({
+        kind, providers, now, cacheDir: path.join(tempDir, 'cache'), dataDir: path.join(tempDir, 'data'),
+        overrides: { sequel: {}, exclude: new Set() }, publish: false, logger: { log() {}, error() {} },
+      });
+      const ids = [...decode(report.artifacts.catalogBytes).ids];
+      assert.equal(ids.includes(40), false);
+      assert.equal(ids.includes(50), true);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+}
