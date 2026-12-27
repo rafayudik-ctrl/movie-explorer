@@ -449,12 +449,30 @@ export function createMovieGrid(root, {
     const zone = event.target?.closest?.('.movie-card__poster, .movie-card__title');
     if (!zone) return;
     if (event.relatedTarget && zone.contains(event.relatedTarget)) return;
+    // The synopsis overlay sits on top of the poster: moving the pointer
+    // onto it (which happens as soon as a long synopsis opens under the
+    // cursor) must not close the tip, or it flickers every 2 s. Leaving
+    // the card altogether still closes it (onCardLeave below).
+    const card = zone.closest('.movie-card');
+    if (event.relatedTarget && card?.contains(event.relatedTarget)) return;
+    closeTip();
+  }
+  function onCardLeave(event) {
+    if (!tipCard) return;
+    const card = event.target?.closest?.('.movie-card');
+    if (card !== tipCard) return;
+    if (event.relatedTarget && card.contains(event.relatedTarget)) return;
     closeTip();
   }
   root.addEventListener('mouseover', onCardOver);
   root.addEventListener('mouseout', onCardOut);
+  root.addEventListener('mouseout', onCardLeave);
 
-  function onScroll() { closeTip(); scheduleRender(); }
+  function onScroll(event) {
+    // Scrolling inside the synopsis overlay is reading, not leaving.
+    if (event?.target?.closest?.('.movie-card__synopsis')) return;
+    closeTip(); scheduleRender();
+  }
   function onResize() { scheduleRender(); }
 
   windowRef?.addEventListener?.('scroll', onScroll, { passive: true });
@@ -503,6 +521,7 @@ export function createMovieGrid(root, {
     closeTip();
     root.removeEventListener('mouseover', onCardOver);
     root.removeEventListener('mouseout', onCardOut);
+    root.removeEventListener('mouseout', onCardLeave);
     windowRef?.removeEventListener?.('scroll', onScroll);
     windowRef?.removeEventListener?.('resize', onResize);
     resizeObserver?.disconnect();
