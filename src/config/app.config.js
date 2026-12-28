@@ -224,7 +224,7 @@ export const DEFAULT_FILTERS = Object.freeze({
 export const CLIENT_DEFAULT_FILTERS = Object.freeze({
   genres: Object.freeze([]),
   excludedGenres: Object.freeze([]),
-  sequels: false,
+  sequels: true,
   antiComedy: true,
   antiAnimation: true,
   year: Object.freeze({

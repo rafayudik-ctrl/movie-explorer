@@ -57,7 +57,7 @@ export function serializeFilterState(input) {
     const indexes = state.excludedGenres.map((genre) => GENRE_NAMES.indexOf(genre)).sort((a, b) => a - b);
     params.set('x', indexes.join('.'));
   }
-  if (state.sequels) params.set('s', '1');
+  if (!state.sequels) params.set('s', '0'); // sequels on is the default
   if (!state.antiComedy) params.set('c', '0');
   if (!state.antiAnimation) params.set('n', '0');
   if (state.year.min !== MIN_RELEASE_YEAR || state.year.max !== null) {

@@ -5,7 +5,7 @@ export const sequelsFilter = Object.freeze({
   defaults: CLIENT_DEFAULT_FILTERS.sequels,
   cost: CLIENT_CONFIG.filterCosts.sequels,
   normalize(state) {
-    return state === true;
+    return state !== false; // sequels on by default
   },
   isActive(state) {
     return state.sequels === false;
